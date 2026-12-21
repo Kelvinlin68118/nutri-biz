@@ -102,12 +102,19 @@ details summary{cursor:pointer;font-weight:700;padding:6px 0}
 .fo>div{padding:10px 10px 0;border-left:1px solid var(--rule);font-size:13px;line-height:1.6}
 .fo>div:first-child{padding-left:0;border-left:0}
 .fo .line{border-bottom:1.5px solid var(--rule);height:26px}
+.doc+.doc{margin-top:16px}
+.doc .chk{display:inline-block;width:15px;height:15px;border:1.5px solid var(--rule);vertical-align:middle}
+.doc .fo .line{margin-bottom:4px}
+.qlist .ok{color:var(--accent-text);font-weight:700}
+.drop .k{display:flex;justify-content:space-between;align-items:center}
+.drop .k button{background:none;border:0;color:var(--accent-text);font-weight:700;cursor:pointer;padding:4px 0;letter-spacing:0}
+.drop .pick{border-bottom-color:rgba(23,50,79,.35)}
 .pdfbox{position:fixed;left:-10000px;top:0;width:794px;background:#fff}
-.pdfbox .doc{border:0;padding:44px 48px}
+.pdfbox .doc{border:0;padding:44px 48px;margin:0}
 .pdfbox .qrs img{width:104px}
 .box b{font-size:17px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-@media print{html,body{background:#fff}main{max-width:none;padding:0}.noprint,nav,h1,.bar{display:none!important}.doc{border:0;padding:0}@page{size:A4;margin:14mm}}
+@media print{html,body{background:#fff}main{max-width:none;padding:0}.noprint,nav,h1,.bar{display:none!important}.doc{border:0;padding:0}.doc+.doc{margin-top:0;break-before:page}@page{size:A4;margin:14mm}}
 </style>
 </head>
 <body>
@@ -119,7 +126,7 @@ details summary{cursor:pointer;font-weight:700;padding:6px 0}
   <nav aria-label="功能">
     <button type="button" data-view="price">查價</button>
     <button type="button" data-view="quote">開報價單</button>
-    <button type="button" data-view="docs">我的報價單</button>
+    <button type="button" data-view="docs">查單據</button>
   </nav>
 
   <section id="v-price" class="stack" hidden>
@@ -158,7 +165,20 @@ details summary{cursor:pointer;font-weight:700;padding:6px 0}
     <div class="bar"><div><div><span class="tot num" id="f-total">NT$ 0</span><small id="f-sub">尚未選品項</small></div><button type="button" class="btn" id="f-go" disabled>產生報價單</button></div></div>
   </section>
 
-  <section id="v-docs" class="stack" hidden><div class="qlist" id="qlist"></div></section>
+  <section id="v-docs" class="stack" hidden>
+    <div><span class="k">報價單</span><div class="qlist" id="qlist"></div></div>
+    <div><span class="k">出貨單</span><div class="qlist" id="dlist"></div></div>
+  </section>
+
+  <section id="v-dn" class="stack" hidden>
+    <div><span class="k">轉成出貨單</span><div class="name" id="n-title"></div></div>
+    <div class="grid2"><label>出貨日期<input id="n-date" type="date"></label><label>溫層<select id="n-temp"><option>常溫</option><option>冷藏</option><option>冷凍</option></select></label></div>
+    <div id="n-drops" class="stack"></div>
+    <button type="button" class="btn ghost" id="n-add">加一個收貨點</button>
+    <label>備註（可不填）<input id="n-note" autocomplete="off"></label>
+    <div class="err" id="n-err" hidden></div>
+    <div class="bar"><div><div><span class="tot num" id="n-total">共 0 件</span><small id="n-sub"></small></div><button type="button" class="btn" id="n-go">產生出貨單</button></div></div>
+  </section>
 </div>
 
 <section id="v-doc" class="stack" hidden>
@@ -173,6 +193,7 @@ const API_URL = "https://lshmldbialtwlwdpfrkg.supabase.co/functions/v1/biz-api";
 const PAGE_URL = location.origin + location.pathname;
 let items = [], pending = [], customers = [], rules = { freeShip: 2000, shipFee: 100, validDays: 14 }, me = { name: "", role: "" };
 let kind = "企業團購", view = "price", qty = {}, price = {}, inLiff = false;
+let dn = null; // 轉出貨單中的資料：{ token, quote, drops:[{name,contact,phone,address,qty:{行號:數量}}] }
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const fmt = (n) => Number(n).toLocaleString("en-US");
@@ -188,7 +209,7 @@ async function api(body, auth = true) {
 
 function show(v) {
   view = v; $("msg").hidden = true; $("v-doc").hidden = true; $("app").hidden = false;
-  for (const s of ["price", "quote", "docs"]) $("v-" + s).hidden = s !== v;
+  for (const s of ["price", "quote", "docs", "dn"]) $("v-" + s).hidden = s !== v;
   document.querySelectorAll("nav button").forEach((b) => { if (b.dataset.view === v) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
   if (v === "docs") loadDocs();
   render(); window.scrollTo(0, 0);
@@ -240,8 +261,13 @@ function pickCustomer(id) {
   if (c) { kind = c.kind; price = {}; render(); }
 }
 
+const code = (i) => "ABCDEFGHJKLMNPQRSTUVWXYZ"[i] ?? String(i + 1);
+const day = (d) => String(d).replaceAll("-", "/");
+const CONTACT = `<div class="contact"><div><span class="k">有問題請與我們聯繫</span><b>官方 LINE　@nutrigowell</b><b>Instagram　@nutrigowell</b></div>
+    <div class="qrs"><a href="https://lin.ee/wkMtuRQ"><img src="qr-line.png" alt="官方 LINE QR code">LINE</a><a href="https://www.instagram.com/nutrigowell"><img src="qr-ig.png" alt="Instagram QR code">Instagram</a></div></div>`;
+const UNIT = "小樂指南 NutriGoWell<br>量宇生技股份有限公司<br>新北市永和區永和路一段40號5樓之2";
+
 function docHtml(q) {
-  const code = (i) => "ABCDEFGHJKLMNPQRSTUVWXYZ"[i] ?? String(i + 1);
   return `<article class="doc">
   <div class="head"><img src="logo.png" alt="NutriGoWell 小樂指南"><div class="tag">${esc(q.kind)}　<i>${esc(q.quoteNo)}</i>　報價單</div></div>
   <div class="info">
@@ -255,51 +281,78 @@ function docHtml(q) {
   </tbody></table></div>
   <div class="sum num"><span>商品小計</span><span>NT$ ${fmt(q.subtotal)}</span><span>運費</span><span>${q.shipping ? "NT$ " + fmt(q.shipping) : "免運"}</span><span class="big">含稅總計</span><span class="big">NT$ ${fmt(q.total)}</span></div>
   <p class="terms">報價含稅，有效期限內下單適用此價格。數量、口味與到貨日請與業務確認。${q.note ? `<br>備註：${esc(q.note)}` : ""}</p>
-  <div class="fo"><div><small>報價人</small>${esc(q.by || "小樂指南")}</div><div><small>客戶確認</small><div class="line"></div>簽名／日期</div><div><small>報價單位</small>小樂指南 NutriGoWell<br>量宇生技股份有限公司<br>新北市永和區永和路一段40號5樓之2</div></div>
-  <div class="contact"><div><span class="k">有問題請與我們聯繫</span><b>官方 LINE　@nutrigowell</b><b>Instagram　@nutrigowell</b></div>
-    <div class="qrs"><a href="https://lin.ee/wkMtuRQ"><img src="qr-line.png" alt="官方 LINE QR code">LINE</a><a href="https://www.instagram.com/nutrigowell"><img src="qr-ig.png" alt="Instagram QR code">Instagram</a></div></div>
+  <div class="fo"><div><small>報價人</small>${esc(q.by || "小樂指南")}</div><div><small>客戶確認</small><div class="line"></div>簽名／日期</div><div><small>報價單位</small>${UNIT}</div></div>
+  ${CONTACT}
   </article>`;
+}
+
+// 出貨單：一個收貨點一頁
+function dnHtml(d) {
+  const many = d.drops.length > 1;
+  return d.drops.map((p, n) => `<article class="doc">
+  <div class="head"><img src="logo.png" alt="NutriGoWell 小樂指南"><div class="tag">${esc(d.kind)}　<i>${esc(d.dnNo)}</i>　出貨單${many ? `　${n + 1}／${d.drops.length}` : ""}</div></div>
+  <div class="info">
+    <div class="wide"><small>收貨點</small><b>${esc(p.name)}</b>${p.name !== d.customer.name ? `　客戶 ${esc(d.customer.name)}` : ""}</div>
+    <div><small>出貨日期</small><b class="num">${esc(day(d.shipDate))}</b></div><div class="rt"><small>溫層</small><b>${esc(d.temp)}出貨</b></div>
+    <div><small>聯絡人</small><b>${esc(p.contact || "—")}</b></div><div class="rt"><small>電話</small><b class="num">${esc(p.phone || "—")}</b></div>
+    <div class="wide"><small>送貨地址</small><b>${esc(p.address || "—")}</b></div>
+    <div><small>本次件數</small><b class="num">${fmt(p.qty)} 件</b></div><div class="rt"><small>對應報價單</small><b class="num">${esc(d.quoteNo || "—")}</b></div>
+  </div>
+  <div class="tw"><table><thead><tr><th>代號</th><th>品項</th><th class="r">數量</th><th class="r">單價</th><th class="r">小計</th><th class="r">核對</th></tr></thead><tbody>
+  ${p.lines.map((l, i) => `<tr><td class="c">${code(i)}</td><td><b>${esc(l.name)}</b><span>${esc(l.spec)}</span></td><td class="r num"><b>${fmt(l.qty)}</b></td><td class="r num">${fmt(l.price)}</td><td class="r num">${fmt(l.amount)}</td><td class="r"><span class="chk"></span></td></tr>`).join("")}
+  </tbody></table></div>
+  <div class="sum num"><span>件數</span><span>${fmt(p.qty)} 件</span><span>商品小計</span><span>NT$ ${fmt(p.subtotal)}</span>${many ? "" : `<span>運費</span><span>${d.shipping ? "NT$ " + fmt(d.shipping) : "免運"}</span><span class="big">含稅總計</span><span class="big">NT$ ${fmt(d.total)}</span>`}</div>
+  <p class="terms">${many ? `整張出貨單共 ${d.drops.length} 個收貨點、${fmt(d.totalQty)} 件，運費 ${d.shipping ? "NT$ " + fmt(d.shipping) : "免運"}，含稅總計 NT$ ${fmt(d.total)}。<br>` : ""}請依明細清點數量，核對後於下方簽收。如有短少或破損，請於簽收時當場告知，或拍照加 LINE @nutrigowell。${d.note ? `<br>備註：${esc(d.note)}` : ""}</p>
+  <div class="fo"><div><small>出貨檢核</small>出貨人<div class="line"></div>覆核<div class="line"></div></div><div><small>收貨簽收</small>簽名<div class="line"></div>日期<div class="line"></div></div><div><small>出貨單位</small>${UNIT}</div></div>
+  ${CONTACT}
+  </article>`).join("");
 }
 
 // 把報價單畫成 A4 的 PDF（在手機上完成，中文字型不會缺字），回傳 base64
 const loadScript = (src) => new Promise((ok, no) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
-async function makePdf(q) {
+async function makePdf(html) {
   await Promise.all([loadScript("html2canvas.min.js"), loadScript("jspdf.umd.min.js")]);
-  const box = document.createElement("div"); box.className = "pdfbox"; box.innerHTML = docHtml(q); document.body.appendChild(box);
+  const box = document.createElement("div"); box.className = "pdfbox"; box.innerHTML = html; document.body.appendChild(box);
   try {
     await Promise.all([...box.querySelectorAll("img")].map((i) => i.decode().catch(() => {})));
     if (document.fonts?.ready) await document.fonts.ready;
-    const canvas = await html2canvas(box.firstElementChild, { scale: 2, backgroundColor: "#ffffff", logging: false });
     const pdf = new window.jspdf.jsPDF({ unit: "pt", format: "a4", compress: true });
-    const W = pdf.internal.pageSize.getWidth(), H = pdf.internal.pageSize.getHeight(), pagePx = Math.floor(canvas.width * H / W);
-    for (let y = 0, n = 0; y < canvas.height; y += pagePx, n++) {
-      const hgt = Math.min(pagePx, canvas.height - y), c = document.createElement("canvas"); c.width = canvas.width; c.height = hgt;
-      const ctx = c.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, hgt); ctx.drawImage(canvas, 0, y, canvas.width, hgt, 0, 0, canvas.width, hgt);
-      if (n) pdf.addPage();
-      pdf.addImage(c.toDataURL("image/jpeg", 0.9), "JPEG", 0, 0, W, hgt * W / canvas.width);
+    const W = pdf.internal.pageSize.getWidth(), H = pdf.internal.pageSize.getHeight();
+    let pages = 0;
+    for (const el of box.querySelectorAll(".doc")) {
+      const canvas = await html2canvas(el, { scale: 2, backgroundColor: "#ffffff", logging: false }), pagePx = Math.floor(canvas.width * H / W);
+      for (let y = 0; y < canvas.height; y += pagePx) {
+        const hgt = Math.min(pagePx, canvas.height - y), c = document.createElement("canvas"); c.width = canvas.width; c.height = hgt;
+        const ctx = c.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, hgt); ctx.drawImage(canvas, 0, y, canvas.width, hgt, 0, 0, canvas.width, hgt);
+        if (pages++) pdf.addPage();
+        pdf.addImage(c.toDataURL("image/jpeg", 0.9), "JPEG", 0, 0, W, hgt * W / canvas.width);
+      }
     }
     return pdf.output("datauristring").split(",")[1];
   } finally { box.remove(); }
 }
 
-function showDoc(q, token, staff, mailTo) {
+function showDoc(q, token, staff, mailTo, type = "q") {
+  const isDn = type === "d", label = isDn ? "出貨單" : "報價單", no = isDn ? q.dnNo : q.quoteNo, html = isDn ? dnHtml(q) : docHtml(q);
   $("app").hidden = true; $("msg").hidden = true; $("v-doc").hidden = false; $("title").hidden = !staff;
-  $("doc").innerHTML = docHtml(q);
-  const url = `${PAGE_URL}?q=${token}`;
-  const text = `【小樂指南報價單】${q.customer.name} 您好，這是您的報價單（${q.quoteNo}），有效期限 ${q.validUntil.replaceAll("-", "/")}。\n${url}`;
-  // 寄 Email：開啟手機的郵件 App，收件人帶入客戶 Email，副本固定給 admin
+  $("doc").innerHTML = html;
+  const url = `${PAGE_URL}?${type}=${token}`;
+  const line1 = isDn ? `這是您的出貨單（${no}），出貨日期 ${day(q.shipDate)}，共 ${q.totalQty} 件。` : `這是您的報價單（${no}），含稅總計 NT$ ${fmt(q.total)}，有效期限 ${day(q.validUntil)}。`;
+  const text = `【小樂指南${label}】${q.customer.name} 您好，${line1}\n${url}`;
+  // 收件人預設帶入客戶 Email；寄信服務未開通時改開手機郵件 App（副本固定給 admin）
   const to = mailTo ?? customers.find((c) => c.name === q.customer.name && c.kind === q.kind)?.email ?? "";
-  const mail = `mailto:${encodeURIComponent(to)}?cc=${encodeURIComponent("admin@nutrigowell.com")}&subject=${encodeURIComponent(`小樂指南報價單 ${q.quoteNo}｜${q.customer.name}`)}&body=${encodeURIComponent(`${q.customer.contact || q.customer.name} 您好，\n\n這是您的報價單（${q.quoteNo}），含稅總計 NT$ ${fmt(q.total)}，有效期限 ${q.validUntil.replaceAll("-", "/")}。\n\n線上查看與列印：\n${url}\n\n有任何調整請直接回信，謝謝。\n\n${q.by || ""}\n小樂指南 NutriGoWell`)}`;
+  const mail = `mailto:${encodeURIComponent(to)}?cc=${encodeURIComponent("admin@nutrigowell.com")}&subject=${encodeURIComponent(`小樂指南${label} ${no}｜${q.customer.name}`)}&body=${encodeURIComponent(`${q.customer.name} 您好，\n\n${line1}\n\n線上查看與列印：\n${url}\n\n有任何問題請直接回信，謝謝。\n\n${q.by || ""}\n小樂指南 NutriGoWell`)}`;
   $("doc-actions").innerHTML = staff
     ? `<a class="btn" href="https://line.me/R/share?text=${encodeURIComponent(text)}">用 LINE 傳給客戶</a>
        <div class="grid2"><button type="button" class="btn ghost" id="d-mail">寄 Email</button><a class="btn ghost" id="d-open" href="${esc(url)}" target="_blank" rel="noopener">開啟可列印版</a></div>
        <div class="box" id="mailbox" hidden>
          <label>客戶 Email<input id="m-cust" type="email" inputmode="email" autocomplete="off" value="${esc(to)}"></label>
          <label>也寄給我自己（我的 Email，會記住）<input id="m-me" type="email" inputmode="email" autocomplete="email" value="${esc(me.email || "")}"></label>
-         <span class="sub">會附上報價單 PDF，副本固定寄給 admin@nutrigowell.com。</span>
+         <span class="sub">會附上${label} PDF，副本固定寄給 admin@nutrigowell.com。</span>
          <div class="err" id="m-err" hidden></div>
          <button type="button" class="btn" id="m-send">寄出</button>
        </div>
+       ${isDn ? "" : `<button type="button" class="btn ghost" id="d-todn">客戶接受了，轉成出貨單</button>`}
        <button type="button" class="btn ghost" id="d-back">回到業務開發系統</button>`
     : `<button type="button" class="btn" id="d-print">列印或存成 PDF</button>`;
   $("d-mail")?.addEventListener("click", () => { $("mailbox").hidden = !$("mailbox").hidden; if (!$("mailbox").hidden) $("m-cust").focus(); });
@@ -308,8 +361,8 @@ function showDoc(q, token, staff, mailTo) {
     if (!toCustomer && !toMe) { err.textContent = "請至少填一個收件 Email"; err.hidden = false; return; }
     b.disabled = true;
     try {
-      b.textContent = "製作 PDF 中"; const pdf = await makePdf(q);
-      b.textContent = "寄送中"; const { data } = await api({ action: "quoteEmail", token, pdf, toCustomer, toMe });
+      b.textContent = "製作 PDF 中"; const pdf = await makePdf(html);
+      b.textContent = "寄送中"; const { data } = await api({ action: isDn ? "dnEmail" : "quoteEmail", token, pdf, toCustomer, toMe });
       if (data.status === "ok") {
         if (toMe) me.email = toMe;
         const c = customers.find((x) => x.name === q.customer.name && x.kind === q.kind); if (c && toCustomer) c.email = toCustomer;
@@ -321,16 +374,55 @@ function showDoc(q, token, staff, mailTo) {
     b.disabled = false; b.textContent = "寄出";
   });
   $("d-open")?.addEventListener("click", (e) => { if (inLiff && liff.isInClient()) { e.preventDefault(); liff.openWindow({ url, external: true }); } });
+  $("d-todn")?.addEventListener("click", () => startDn(q, token));
   $("d-back")?.addEventListener("click", () => show("docs"));
   $("d-print")?.addEventListener("click", () => window.print());
   window.scrollTo(0, 0);
 }
 
+// ---- 報價單轉出貨單 ----
+function startDn(q, token) {
+  const all = Object.fromEntries(q.lines.map((l) => [l.no, l.qty]));
+  dn = { token, quote: q, drops: [{ name: q.customer.name, contact: q.customer.contact, phone: q.customer.phone, address: q.customer.address, qty: all }] };
+  const d = new Date(Date.now() + 3 * 864e5), pad = (n) => String(n).padStart(2, "0");
+  $("n-date").value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; $("n-temp").value = "常溫"; $("n-note").value = q.note || ""; $("n-err").hidden = true;
+  $("n-title").textContent = `${q.customer.name}　${q.quoteNo}`;
+  show("dn"); renderDn();
+}
+function renderDn() {
+  $("n-drops").innerHTML = dn.drops.map((p, i) => `<div class="box drop" data-drop="${i}">
+    <span class="k">收貨點 ${i + 1}${dn.drops.length > 1 ? `<button type="button" data-del="${i}">移除</button>` : ""}</span>
+    <label>收貨點名稱<input data-f="name" autocomplete="off" value="${esc(p.name)}"></label>
+    <div class="grid2"><label>聯絡人<input data-f="contact" autocomplete="off" value="${esc(p.contact)}"></label><label>電話<input data-f="phone" type="tel" autocomplete="off" value="${esc(p.phone)}"></label></div>
+    <label>送貨地址<input data-f="address" autocomplete="off" value="${esc(p.address)}"></label>
+    ${dn.quote.lines.map((l) => { const n = p.qty[l.no] || 0; return `<div class="pick"><span class="name">${esc(l.name)}<span class="sub">${esc(l.spec)}　報價 ${fmt(l.qty)}</span></span>
+      <span class="step"><button type="button" data-dec="${l.no}" aria-label="減少 ${esc(l.name)}" ${n ? "" : "disabled"}>−</button><output>${n}</output><button type="button" data-inc="${l.no}" aria-label="增加 ${esc(l.name)}">＋</button></span></div>`; }).join("")}
+  </div>`).join("");
+  dnTotals();
+}
+function dnTotals() {
+  const sent = (no) => dn.drops.reduce((s, p) => s + (p.qty[no] || 0), 0), total = dn.quote.lines.reduce((s, l) => s + sent(l.no), 0);
+  const diff = dn.quote.lines.filter((l) => sent(l.no) !== l.qty);
+  $("n-total").textContent = `共 ${fmt(total)} 件`;
+  $("n-sub").textContent = diff.length ? `與報價數量不同：${diff.map((l) => `${l.name} ${sent(l.no)}／${l.qty}`).join("、")}` : "與報價數量相同";
+  $("n-go").disabled = !total;
+}
+async function submitDn() {
+  const err = $("n-err"); err.hidden = true; $("n-go").disabled = true; $("n-go").textContent = "產生中";
+  try {
+    const { data } = await api({ action: "dnCreate", quoteToken: dn.token, shipDate: $("n-date").value, temp: $("n-temp").value, note: $("n-note").value, drops: dn.drops });
+    if (data.status !== "ok") { err.textContent = data.message || "無法產生出貨單，請再試一次"; err.hidden = false; return; }
+    dn = null; showDoc(data.delivery, data.token, true, undefined, "d");
+  } catch (_) { err.textContent = "連線失敗，請再試一次"; err.hidden = false; }
+  finally { $("n-go").textContent = "產生出貨單"; if (dn) dnTotals(); }
+}
+
 async function loadDocs() {
-  $("qlist").innerHTML = `<p class="empty">讀取中</p>`;
+  $("qlist").innerHTML = `<p class="empty">讀取中</p>`; $("dlist").innerHTML = "";
   const { data } = await api({ action: "quoteList" });
-  const qs = data.quotes || [];
-  $("qlist").innerHTML = qs.length ? qs.map((q) => `<button type="button" data-token="${esc(q.token)}"><span class="name">${esc(q.customer)}</span><span class="t num">${fmt(q.total)}</span><span class="sub">${esc(q.quoteNo)}　${esc(q.date.replaceAll("-", "/"))}　${esc(q.by)}</span><span class="sub" style="text-align:right">${esc(q.kind)}</span></button>`).join("") : `<p class="empty">還沒有報價單。到「開報價單」開第一張。</p>`;
+  const qs = data.quotes || [], ds = data.deliveries || [];
+  $("qlist").innerHTML = qs.length ? qs.map((q) => `<button type="button" data-token="${esc(q.token)}"><span class="name">${esc(q.customer)}</span><span class="t num">${fmt(q.total)}</span><span class="sub">${esc(q.quoteNo)}　${esc(day(q.date))}　${esc(q.by)}</span><span class="sub${q.state === "已成交" ? " ok" : ""}" style="text-align:right">${q.state === "已成交" ? "已成交" : esc(q.kind)}</span></button>`).join("") : `<p class="empty">還沒有報價單。到「開報價單」開第一張。</p>`;
+  $("dlist").innerHTML = ds.length ? ds.map((d) => `<button type="button" data-token="${esc(d.token)}"><span class="name">${esc(d.customer)}</span><span class="t num">${fmt(d.qty)} 件</span><span class="sub">${esc(d.dnNo)}　出貨 ${esc(day(d.date))}　${esc(d.by)}</span><span class="sub" style="text-align:right">${esc(d.quoteNo)}</span></button>`).join("") : `<p class="empty">還沒有出貨單。客戶接受報價後，點開那張報價單轉成出貨單。</p>`;
 }
 
 async function submitQuote() {
@@ -363,6 +455,16 @@ function wire() {
   $("picks").addEventListener("change", (e) => { const id = e.target.dataset?.price; if (!id) return; const v = Math.floor(Number(e.target.value)); if (v >= 1) price[id] = v; else delete price[id]; render(); });
   $("f-go").addEventListener("click", submitQuote);
   $("qlist").addEventListener("click", async (e) => { const b = e.target.closest("button[data-token]"); if (!b) return; const { data } = await api({ action: "quoteView", token: b.dataset.token }, false); if (data.status === "ok") showDoc(data.quote, b.dataset.token, true); });
+  $("dlist").addEventListener("click", async (e) => { const b = e.target.closest("button[data-token]"); if (!b) return; const { data } = await api({ action: "dnView", token: b.dataset.token }, false); if (data.status === "ok") showDoc(data.delivery, b.dataset.token, true, undefined, "d"); });
+  $("n-drops").addEventListener("input", (e) => { const f = e.target.dataset?.f, box = e.target.closest("[data-drop]"); if (f && box) dn.drops[Number(box.dataset.drop)][f] = e.target.value; });
+  $("n-drops").addEventListener("click", (e) => {
+    const box = e.target.closest("[data-drop]"), del = e.target.closest("[data-del]"), inc = e.target.closest("[data-inc]"), dec = e.target.closest("[data-dec]");
+    if (del) { dn.drops.splice(Number(del.dataset.del), 1); return renderDn(); }
+    if (!box || (!inc && !dec)) return;
+    const p = dn.drops[Number(box.dataset.drop)], no = (inc || dec).dataset.inc || (inc || dec).dataset.dec; p.qty[no] = Math.max(0, (p.qty[no] || 0) + (inc ? 1 : -1)); renderDn();
+  });
+  $("n-add").addEventListener("click", () => { dn.drops.push({ name: "", contact: "", phone: "", address: "", qty: {} }); renderDn(); });
+  $("n-go").addEventListener("click", submitDn);
   $("wait-list").addEventListener("click", async (e) => {
     const b = e.target.closest("button[data-staff]"); if (!b) return; b.disabled = true; b.textContent = "開通中";
     try { const { data } = await api({ action: "approve", staffId: b.dataset.staff }); if (data.status === "ok") { pending = data.pending || []; render(); return; } } catch (_) {}
@@ -384,6 +486,11 @@ async function start() {
   if (token) { // 客戶打開的報價單連結：不需要登入
     try { const { data } = await api({ action: "quoteView", token }, false); if (data.status === "ok") return showDoc(data.quote, token, false); } catch (_) {}
     return say("找不到這張報價單", "連結可能不完整，請向業務再要一次。");
+  }
+  const dtoken = params.get("d");
+  if (dtoken) { // 客戶或收貨人打開的出貨單連結：不需要登入
+    try { const { data } = await api({ action: "dnView", token: dtoken }, false); if (data.status === "ok") return showDoc(data.delivery, dtoken, false, undefined, "d"); } catch (_) {}
+    return say("找不到這張出貨單", "連結可能不完整，請向業務再要一次。");
   }
   wire();
   try { const k = localStorage.getItem("biz-kind"); if (k === "團購主") kind = k; } catch (_) {}
