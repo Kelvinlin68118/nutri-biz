@@ -29,8 +29,8 @@ input[type=checkbox]{display:inline-block;width:20px;height:20px;padding:0;-webk
 .msg{border-top:2px solid var(--rule);padding-top:16px}
 .msg b{display:block;font-family:var(--display);font-weight:900;font-size:22px;margin-bottom:6px}
 .err{background:var(--accent);color:#fff;padding:10px 12px;font-weight:700}
-nav{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:2px solid var(--rule)}
-nav button{background:none;border:0;padding:10px 4px;font-weight:700;font-size:15px;cursor:pointer;border-bottom:4px solid transparent;margin-bottom:-2px}
+nav{display:grid;grid-template-columns:repeat(5,1fr);border-bottom:2px solid var(--rule)}
+nav button{background:none;border:0;padding:10px 2px;font-weight:700;font-size:14px;white-space:nowrap;cursor:pointer;border-bottom:4px solid transparent;margin-bottom:-2px}
 nav button[aria-current="page"]{border-bottom-color:var(--accent)}
 .stack{display:flex;flex-direction:column;gap:16px}
 .seg{display:grid;grid-template-columns:1fr 1fr;border:2px solid var(--rule)}
@@ -117,6 +117,18 @@ details summary{cursor:pointer;font-weight:700;padding:6px 0}
 .drop .k button{background:none;border:0;color:var(--accent-text);font-weight:700;font-size:15px;cursor:pointer;padding:4px 0 4px 12px;letter-spacing:0;text-decoration:underline}
 .rcv{display:flex;flex-direction:column;gap:2px}
 .rcv b{font-size:18px}
+.rng{display:grid;grid-template-columns:repeat(3,1fr);border:2px solid var(--rule)}
+.rng button{background:none;border:0;padding:12px 4px;font-weight:700;font-size:16px;cursor:pointer}
+.rng button+button{border-left:2px solid var(--rule)}
+.rng button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.prow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--rule)}
+.prow .t{font-family:var(--display);font-weight:900;font-size:20px}
+.ship{border:2px solid var(--rule);padding:12px 14px;display:flex;flex-direction:column;gap:6px;background:#fff}
+.ship.done{border-color:rgba(23,50,79,.35);background:none}
+.ship .top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:baseline}
+.ship .t{font-family:var(--display);font-weight:900;font-size:20px;white-space:nowrap}
+.ship .btn{padding:10px 8px;font-size:16px}
+.ship .undo{background:none;border:0;color:var(--accent-text);font-weight:700;text-decoration:underline;cursor:pointer;padding:0;font-size:14px}
 .pdfbox{position:fixed;left:-10000px;top:0;width:794px;background:#fff}
 .pdfbox .doc{border:0;padding:44px 48px;margin:0}
 .pdfbox .qrs img{width:104px}
@@ -136,6 +148,7 @@ details summary{cursor:pointer;font-weight:700;padding:6px 0}
     <button type="button" data-view="quote">開報價單</button>
     <button type="button" data-view="docs">查單據</button>
     <button type="button" data-view="cust">客戶</button>
+    <button type="button" data-view="ship">出貨</button>
   </nav>
 
   <section id="v-price" class="stack" hidden>
@@ -177,6 +190,13 @@ details summary{cursor:pointer;font-weight:700;padding:6px 0}
   <section id="v-docs" class="stack" hidden>
     <div><span class="k">報價單</span><div class="qlist" id="qlist"></div></div>
     <div><span class="k">出貨單</span><div class="qlist" id="dlist"></div></div>
+  </section>
+
+  <section id="v-ship" class="stack" hidden>
+    <div class="rng" role="group" aria-label="出貨日期範圍"><button type="button" data-range="today">今天</button><button type="button" data-range="tomorrow">明天</button><button type="button" data-range="week">未來 7 天</button></div>
+    <div class="box"><b id="s-sum">讀取中</b><span class="sub" id="s-sub"></span></div>
+    <div><span class="k">待出貨備貨總表</span><div id="s-picks"></div></div>
+    <div><span class="k">出貨單</span><div id="s-list" class="stack" style="margin-top:10px"></div></div>
   </section>
 
   <section id="v-cust" class="stack" hidden>
@@ -241,10 +261,11 @@ async function api(body, auth = true) {
 
 function show(v) {
   view = v; $("msg").hidden = true; $("v-doc").hidden = true; $("app").hidden = false;
-  for (const s of ["price", "quote", "docs", "cust", "cedit", "dn"]) $("v-" + s).hidden = s !== v;
+  for (const s of ["price", "quote", "docs", "cust", "cedit", "ship", "dn"]) $("v-" + s).hidden = s !== v;
   document.querySelectorAll("nav button").forEach((b) => { if (b.dataset.view === v) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
   if (v === "docs") loadDocs();
   if (v === "cust") renderCust();
+  if (v === "ship") loadShip();
   render(); window.scrollTo(0, 0);
 }
 
@@ -457,6 +478,32 @@ async function submitDn() {
   finally { $("n-go").textContent = "產生出貨單"; if (dn) dnTotals(); }
 }
 
+// ---- 出貨工作清單 ----
+let shipRange = "today";
+const clock = (iso) => new Date(iso).toLocaleString("zh-TW", { timeZone: "Asia/Taipei", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+async function loadShip() {
+  document.querySelectorAll(".rng button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.range === shipRange)));
+  $("s-sum").textContent = "讀取中"; $("s-sub").textContent = "";
+  let data;
+  try { data = (await api({ action: "shipList", range: shipRange })).data; } catch (_) { data = {}; }
+  if (data.status !== "ok") { $("s-sum").textContent = "讀不到出貨清單，請再試一次"; $("s-picks").innerHTML = ""; $("s-list").innerHTML = ""; return; }
+  const ds = data.deliveries || [], todo = ds.filter((d) => !d.shipped), late = todo.filter((d) => d.late).length, done = ds.length - todo.length;
+  const label = shipRange === "today" ? "今天" : shipRange === "tomorrow" ? "明天" : "未來 7 天";
+  $("s-sum").textContent = todo.length ? `待出貨 ${todo.length} 張、${fmt(todo.reduce((s, d) => s + d.qty, 0))} 件` : `${label}沒有待出貨的單`;
+  $("s-sub").textContent = [late ? `其中 ${late} 張已逾期` : "", done ? `已出貨 ${done} 張` : ""].filter(Boolean).join("　");
+  $("s-picks").innerHTML = (data.picks || []).length ? data.picks.map((p) => `<div class="prow"><span class="name">${esc(p.name)}<span class="sub">${esc(p.spec)}</span></span><span class="t num">${fmt(p.qty)}</span></div>`).join("") : `<p class="empty">沒有要備的貨。</p>`;
+  $("s-list").innerHTML = ds.length ? ds.map((d) => `<div class="ship${d.shipped ? " done" : ""}">
+    <div class="top"><span class="name">${esc(d.place || d.customer)}</span><span class="t num">${fmt(d.qty)} 件</span></div>
+    ${d.late ? `<span class="flag" style="justify-self:start;align-self:flex-start;margin:0">逾期未出貨</span>` : ""}
+    <span class="sub">${esc(d.dnNo)}　出貨 ${esc(day(d.date))}　${esc(d.temp)}　開單 ${esc(d.by)}</span>
+    <span class="sub">${esc([d.contact, d.phone].filter(Boolean).join("　") || "未填聯絡人")}</span>
+    <span class="sub">${esc(d.address || "未填送貨地址")}</span>
+    ${d.shipped ? `<span class="sub">已出貨　${esc(d.shippedBy)}　${esc(clock(d.shippedAt))}　<button type="button" class="undo" data-ship="${esc(d.token)}" data-to="0">取消</button></span>
+      <button type="button" class="btn ghost" data-open="${esc(d.token)}">看出貨單</button>`
+      : `<div class="grid2"><button type="button" class="btn ghost" data-open="${esc(d.token)}">看出貨單</button><button type="button" class="btn" data-ship="${esc(d.token)}" data-to="1">已出貨</button></div>`}
+  </div>`).join("") : `<p class="empty">${label}沒有出貨單。</p>`;
+}
+
 // ---- 客戶名單 ----
 let editing = null; // 正在看的客戶 id；null 表示新增
 const custRow = (c) => `<button type="button" data-cust="${esc(c.id)}"><span class="name">${esc(c.name)}</span><span class="sub" style="text-align:right">${esc(c.kind)}</span><span class="sub">${esc([c.contact, c.phone].filter(Boolean).join("　") || "未填聯絡人")}</span><span class="sub" style="text-align:right">${esc(c.address ? c.address.slice(0, 12) : "")}</span></button>`;
@@ -549,6 +596,15 @@ function wire() {
     const p = dn.drops[Number(box.dataset.drop)], no = (inc || dec).dataset.inc || (inc || dec).dataset.dec; p.qty[no] = Math.max(0, (p.qty[no] || 0) + (inc ? 1 : -1)); renderDn();
   });
   $("n-go").addEventListener("click", submitDn);
+  document.querySelectorAll(".rng button").forEach((b) => b.addEventListener("click", () => { shipRange = b.dataset.range; loadShip(); }));
+  $("s-list").addEventListener("click", async (e) => {
+    const open = e.target.closest("[data-open]"), mark = e.target.closest("[data-ship]");
+    if (open) { const { data } = await api({ action: "dnView", token: open.dataset.open }, false); if (data.status === "ok") showDoc(data.delivery, open.dataset.open, true, undefined, "d"); return; }
+    if (!mark) return;
+    mark.disabled = true;
+    try { await api({ action: "shipMark", token: mark.dataset.ship, shipped: mark.dataset.to === "1" }); } catch (_) {}
+    loadShip();
+  });
   $("u-new").addEventListener("click", () => openCust(null));
   $("u-q").addEventListener("input", renderCust);
   for (const id of ["u-list", "u-off"]) $(id).addEventListener("click", (e) => { const b = e.target.closest("button[data-cust]"); if (b) openCust(b.dataset.cust); });
@@ -605,7 +661,7 @@ async function start() {
     items = data.items || []; pending = data.pending || []; customers = data.customers || []; rules = data.rules || rules; me = data.me || me;
     fillCustomers();
     const v = new URLSearchParams(location.search).get("v");
-    show(["price", "quote", "docs", "cust"].includes(v) ? v : "price");
+    show(["price", "quote", "docs", "cust", "ship"].includes(v) ? v : "price");
   } catch (e) { say("暫時無法使用", "請關閉這個畫面，再從 LINE 選單重新打開。"); }
 }
 start();
