@@ -74,13 +74,11 @@ details summary{cursor:pointer;font-weight:700;padding:6px 0}
 .doc .head img{height:44px;width:auto}
 .doc .tag{font-size:12px;letter-spacing:3px;text-align:right}
 .doc .tag i{font-style:normal;color:var(--accent-text)}
-.doc .top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center}
-.doc h2{font-family:var(--display);font-weight:900;font-size:clamp(24px,7vw,34px);line-height:1.25;margin:4px 0 0;letter-spacing:1px;white-space:nowrap}
-.oval{position:relative;padding:14px 18px;text-align:center}
-.oval svg{position:absolute;inset:0;width:100%;height:100%}
-.oval div{position:relative}
-.oval .a{font-size:13px;font-weight:700;color:var(--accent-text);letter-spacing:2px}
-.oval .b{font-family:var(--display);font-weight:900;font-size:clamp(17px,5vw,22px);white-space:nowrap}
+.doc .contact{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center}
+.doc .contact b{display:block;font-size:15px;margin-top:4px}
+.qrs{display:flex;gap:10px}
+.qrs a{display:block;text-align:center;font-size:11px;letter-spacing:1px;color:var(--ink);text-decoration:none}
+.qrs img{display:block;width:clamp(64px,19vw,104px);height:auto;margin-bottom:2px}
 .info{display:grid;grid-template-columns:1fr 1fr;border-top:2px solid var(--rule)}
 .info>div{padding:8px 10px 8px 0;border-bottom:1px solid var(--rule)}
 .info>.rt{padding-left:10px;border-left:1px solid var(--rule)}
@@ -238,13 +236,12 @@ function pickCustomer(id) {
   if (c) { kind = c.kind; price = {}; render(); }
 }
 
-const OVAL = `<svg aria-hidden="true" viewBox="0 0 330 138" preserveAspectRatio="none"><path d="M150 9 C60 6 6 34 6 70 C6 108 70 132 168 131 C262 130 324 104 324 68 C324 30 258 4 158 7 C148 7 140 8 134 11" fill="none" stroke="#C65F38" stroke-width="2.5" stroke-linecap="round"/></svg>`;
 function docHtml(q) {
   const code = (i) => "ABCDEFGHJKLMNPQRSTUVWXYZ"[i] ?? String(i + 1);
   return `<article class="doc">
   <div class="head"><img src="logo.png" alt="NutriGoWell 小樂指南"><div class="tag">${esc(q.kind)}　<i>${esc(q.quoteNo)}</i>　報價單</div></div>
-  <div class="top"><div><div class="k">QUOTATION</div><h2>報價單</h2></div>
-    <div class="oval">${OVAL}<div class="a">含稅總計</div><div class="b num">NT$ ${fmt(q.total)}</div></div></div>
+  <div class="contact"><div><span class="k">有問題請與我們聯繫</span><b>官方 LINE　@nutrigowell</b><b>Instagram　@nutrigowell</b></div>
+    <div class="qrs"><a href="https://lin.ee/wkMtuRQ"><img src="qr-line.png" alt="官方 LINE QR code">LINE</a><a href="https://www.instagram.com/nutrigowell"><img src="qr-ig.png" alt="Instagram QR code">Instagram</a></div></div>
   <div class="info">
     <div class="wide"><small>客戶</small><b>${esc(q.customer.name)}</b>${q.customer.taxId ? `　統編 ${esc(q.customer.taxId)}` : ""}</div>
     <div><small>報價日期</small><b class="num">${esc(q.date.replaceAll("-", "/"))}</b></div><div class="rt"><small>有效期限</small><b class="num">${esc(q.validUntil.replaceAll("-", "/"))}</b></div>
