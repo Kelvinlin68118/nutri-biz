@@ -4,125 +4,355 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>小樂指南 查價</title>
+<title>小樂指南 業務開發系統</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700;900&display=swap">
 <style>
-/* 這個頁面本身不含任何價格。價格在通過 LINE 身分核對後才由伺服器提供。 */
+/* 這個頁面本身不含任何價格與客戶資料，通過 LINE 身分核對後才由伺服器提供。 */
 :root{color-scheme:light;--paper:#F5F1E8;--ink:#17324F;--accent:#C65F38;--accent-text:#A8481F;--rule:#17324F;--quiet:#5B6B7C;--tint:#EDE7D9;
 --display:'Noto Serif TC','Songti TC','PMingLiU',serif;--body:'Noto Sans TC','PingFang TC','Microsoft JhengHei',sans-serif}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.5}
-main{max-width:640px;margin:0 auto;padding:20px 18px 48px;display:flex;flex-direction:column;gap:18px}
-h1{font-family:var(--display);font-weight:900;margin:0;font-size:30px;letter-spacing:2px}
-button,input{font:inherit;color:inherit}
+main{max-width:640px;margin:0 auto;padding:16px 18px 120px;display:flex;flex-direction:column;gap:16px}
+h1{font-family:var(--display);font-weight:900;margin:0;font-size:28px;letter-spacing:2px}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{width:100%;padding:11px 12px;border:2px solid var(--rule);background:#fff;border-radius:0;font-size:16px}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .num{font-variant-numeric:tabular-nums}
 [hidden]{display:none!important}
-.msg{border-top:2px solid var(--rule);padding-top:16px;font-size:16px}
+.k{font-size:13px;letter-spacing:2px;color:var(--accent-text)}
+.msg{border-top:2px solid var(--rule);padding-top:16px}
 .msg b{display:block;font-family:var(--display);font-weight:900;font-size:22px;margin-bottom:6px}
+.err{background:var(--accent);color:#fff;padding:10px 12px;font-weight:700}
+nav{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:2px solid var(--rule)}
+nav button{background:none;border:0;padding:10px 4px;font-weight:700;font-size:15px;cursor:pointer;border-bottom:4px solid transparent;margin-bottom:-2px}
+nav button[aria-current="page"]{border-bottom-color:var(--accent)}
+.stack{display:flex;flex-direction:column;gap:16px}
 .seg{display:grid;grid-template-columns:1fr 1fr;border:2px solid var(--rule)}
-.seg button{background:none;border:0;padding:14px 8px;font-weight:700;font-size:17px;cursor:pointer}
+.seg button{background:none;border:0;padding:13px 8px;font-weight:700;font-size:17px;cursor:pointer}
 .seg button+button{border-left:2px solid var(--rule)}
 .seg button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
-#q{width:100%;padding:12px 14px;border:2px solid var(--rule);background:#fff;font-size:16px;border-radius:0}
+.btn{background:var(--ink);color:var(--paper);border:0;padding:13px 18px;font-weight:700;font-size:17px;cursor:pointer;text-align:center;text-decoration:none;display:block}
+.btn.ghost{background:none;color:var(--ink);border:2px solid var(--rule)}
+.btn:disabled{opacity:.5}
 .cols,.row{display:grid;grid-template-columns:minmax(0,1fr) 5.4em 5.4em;column-gap:10px;align-items:baseline}
 .cols{font-size:13px;letter-spacing:2px;color:var(--accent-text);padding-bottom:6px;border-bottom:2px solid var(--rule)}
 .cols span+span,.row .p{text-align:right}
 .row{padding:13px 0;border-bottom:1px solid var(--rule)}
-.name{font-weight:700;font-size:16px}
+.name{font-weight:700}
 .sub{display:block;font-weight:400;font-size:13px;color:var(--quiet)}
 .p{white-space:nowrap}
 .p.sug{font-family:var(--display);font-weight:900;font-size:20px}
 .p.low{font-weight:700;font-size:17px;color:var(--accent-text)}
 .flag{grid-column:1/-1;justify-self:end;margin-top:4px;font-size:13px;font-weight:700;color:#fff;background:var(--accent);padding:2px 10px}
-.empty{padding:22px 0;font-size:15px;margin:0}
-.wait{background:var(--tint);padding:12px 14px;display:flex;flex-direction:column;gap:8px}
-.wait h2{margin:0;font-size:13px;letter-spacing:2px;color:var(--accent-text);font-weight:500}
-.wait li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0}
-.wait ul{list-style:none;margin:0;padding:0}
-.wait button{background:var(--ink);color:var(--paper);border:0;padding:8px 18px;font-weight:700;cursor:pointer}
-.wait button:disabled{opacity:.5}
+.empty{padding:20px 0;margin:0}
+.box{background:var(--tint);padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.box ul{list-style:none;margin:0;padding:0}
+.box li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0}
+.box li button{background:var(--ink);color:var(--paper);border:0;padding:8px 18px;font-weight:700;cursor:pointer}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label{display:flex;flex-direction:column;gap:4px;font-size:13px;letter-spacing:1px;color:var(--accent-text)}
+label.chk{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:15px;letter-spacing:0}
+label.chk input{width:auto}
+details summary{cursor:pointer;font-weight:700;padding:6px 0}
+.pick{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--rule)}
+.step{display:grid;grid-template-columns:44px 3em 44px;align-items:center;border:2px solid var(--rule)}
+.step button{background:none;border:0;height:42px;font-size:22px;font-weight:700;cursor:pointer}
+.step output{text-align:center;font-weight:700;font-size:18px}
+.step button:disabled{opacity:.3}
+.pr{grid-column:1/-1;display:flex;gap:8px;align-items:center;font-size:14px}
+.pr input{width:7em;padding:8px 10px}
+.pr .lowhint{color:var(--accent-text);font-weight:700}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--paper);border-top:2px solid var(--rule);padding:10px 18px calc(10px + env(safe-area-inset-bottom))}
+.bar>div{max-width:604px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center}
+.bar .tot{font-family:var(--display);font-weight:900;font-size:22px}
+.bar small{display:block;font-size:13px;color:var(--quiet)}
+.qlist button{width:100%;background:none;border:0;border-bottom:1px solid var(--rule);padding:12px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;text-align:left;cursor:pointer}
+.qlist .t{font-family:var(--display);font-weight:900;font-size:19px;text-align:right}
+/* 報價單本體：沿用出貨單範本的骨架 */
+.doc{background:#fff;padding:22px 20px;display:flex;flex-direction:column;gap:14px;border:1px solid var(--rule)}
+.doc .head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;border-bottom:2px solid var(--rule);padding-bottom:8px}
+.doc .head img{height:44px;width:auto}
+.doc .tag{font-size:12px;letter-spacing:3px;text-align:right}
+.doc .tag i{font-style:normal;color:var(--accent-text)}
+.doc .top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center}
+.doc h2{font-family:var(--display);font-weight:900;font-size:clamp(24px,7vw,34px);line-height:1.25;margin:4px 0 0;letter-spacing:1px;white-space:nowrap}
+.oval{position:relative;padding:14px 18px;text-align:center}
+.oval svg{position:absolute;inset:0;width:100%;height:100%}
+.oval div{position:relative}
+.oval .a{font-size:13px;font-weight:700;color:var(--accent-text);letter-spacing:2px}
+.oval .b{font-family:var(--display);font-weight:900;font-size:clamp(17px,5vw,22px);white-space:nowrap}
+.info{display:grid;grid-template-columns:1fr 1fr;border-top:2px solid var(--rule)}
+.info>div{padding:8px 10px 8px 0;border-bottom:1px solid var(--rule)}
+.info>.rt{padding-left:10px;border-left:1px solid var(--rule)}
+.info .wide{grid-column:1/-1}
+.info small,.fo small{display:block;font-size:12px;letter-spacing:3px;color:var(--accent-text)}
+.info b{font-size:16px;word-break:break-word}
+.tw{overflow-x:auto}
+.doc table{width:100%;border-collapse:collapse;font-size:14px}
+.doc th{font-size:12px;letter-spacing:2px;font-weight:500;text-align:left;white-space:nowrap;padding:6px 4px;border-top:2px solid var(--rule);border-bottom:1px solid var(--rule)}
+.doc td{padding:9px 4px;border-bottom:1px solid var(--rule);vertical-align:top}
+.doc .r{text-align:right;white-space:nowrap}
+.doc td.c{color:var(--accent-text);font-weight:700}
+.doc td b{display:block}
+.doc td span{font-size:12px;color:var(--quiet)}
+.sum{display:grid;grid-template-columns:1fr auto;gap:4px 16px;justify-content:end;font-size:15px}
+.sum .big{font-family:var(--display);font-weight:900;font-size:22px}
+.sum span:nth-child(odd){text-align:right}
+.sum span:nth-child(even){text-align:right;min-width:6em}
+.terms{font-size:13px;margin:0}
+.fo{display:grid;grid-template-columns:1fr 1fr 1.3fr;border-top:1px solid var(--rule)}
+.fo>div{padding:10px 10px 0;border-left:1px solid var(--rule);font-size:13px;line-height:1.6}
+.fo>div:first-child{padding-left:0;border-left:0}
+.fo .line{border-bottom:1.5px solid var(--rule);height:26px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media print{html,body{background:#fff}main{max-width:none;padding:0}.noprint,nav,h1,.bar{display:none!important}.doc{border:0;padding:0}@page{size:A4;margin:14mm}}
 </style>
 </head>
 <body>
 <main>
-<h1>查價</h1>
+<h1 id="title" class="noprint">業務開發系統</h1>
 <div class="msg" id="msg" role="status"><b>讀取中</b>正在確認你的 LINE 身分。</div>
-<div id="app" hidden>
-  <div style="display:flex;flex-direction:column;gap:18px">
-    <section class="wait" id="wait" hidden aria-labelledby="wait-h"><h2 id="wait-h">待開通的同事</h2><ul id="wait-list"></ul></section>
-    <div class="seg" role="group" aria-label="客戶類型">
-      <button type="button" id="ch-direct" aria-pressed="true">企業團購</button>
-      <button type="button" id="ch-group" aria-pressed="false">團購主</button>
-    </div>
+
+<div id="app" class="stack" hidden>
+  <nav aria-label="功能">
+    <button type="button" data-view="price">查價</button>
+    <button type="button" data-view="quote">開報價單</button>
+    <button type="button" data-view="docs">我的報價單</button>
+  </nav>
+
+  <section id="v-price" class="stack" hidden>
+    <div class="box" id="wait" hidden><span class="k">待開通的同事</span><ul id="wait-list"></ul></div>
+    <div class="seg" role="group" aria-label="客戶類型"><button type="button" data-kind="企業團購">企業團購</button><button type="button" data-kind="團購主">團購主</button></div>
     <input id="q" type="search" placeholder="搜尋品名或口味" autocomplete="off" aria-label="搜尋品項">
-    <section aria-label="價目清單">
-      <div class="cols" aria-hidden="true"><span>品項</span><span>建議價</span><span>最低</span></div>
-      <div id="list"></div>
-    </section>
-  </div>
+    <div><div class="cols" aria-hidden="true"><span>品項</span><span>建議價</span><span>最低</span></div><div id="list"></div></div>
+    <details class="box" id="add" hidden>
+      <summary>新增品項</summary>
+      <div class="stack">
+        <div class="grid2"><label>類型<select id="a-kind"><option>單品</option><option>組合</option></select></label><label>品名<input id="a-name" autocomplete="off"></label></div>
+        <div class="grid2"><label>口味（可不填）<input id="a-flavor" autocomplete="off"></label><label>規格<input id="a-spec" autocomplete="off" placeholder="例如 整條、500ml"></label></div>
+        <div class="grid2"><label>進價<input id="a-cost" type="number" inputmode="numeric" min="1"></label><label>建議價<input id="a-base" type="number" inputmode="numeric" min="1"></label></div>
+        <label>備註（可不填）<input id="a-note" autocomplete="off"></label>
+        <label class="chk"><input id="a-nogroup" type="checkbox">不提供給團購主</label>
+        <div class="err" id="a-err" hidden></div>
+        <button type="button" class="btn" id="a-save">加入價目表</button>
+      </div>
+    </details>
+  </section>
+
+  <section id="v-quote" class="stack" hidden>
+    <span class="k">一　客戶</span>
+    <div class="seg" role="group" aria-label="客戶類型"><button type="button" data-kind="企業團購">企業團購</button><button type="button" data-kind="團購主">團購主</button></div>
+    <label>選已存客戶<select id="c-pick"><option value="">新客戶（直接填下方欄位）</option></select></label>
+    <label>客戶名稱<input id="c-name" autocomplete="off"></label>
+    <div class="grid2"><label>聯絡人<input id="c-contact" autocomplete="off"></label><label>電話<input id="c-phone" type="tel" autocomplete="off"></label></div>
+    <label>送貨地址<input id="c-address" autocomplete="off"></label>
+    <details><summary>統編、Email（可不填）</summary><div class="grid2"><label>統一編號<input id="c-tax" inputmode="numeric" autocomplete="off"></label><label>Email<input id="c-email" type="email" autocomplete="off"></label></div></details>
+    <span class="k">二　品項與數量</span>
+    <input id="qq" type="search" placeholder="搜尋品名或口味" autocomplete="off" aria-label="搜尋品項">
+    <div id="picks"></div>
+    <span class="k">三　其他</span>
+    <div class="grid2"><label>運費（不填＝自動）<input id="f-ship" type="number" inputmode="numeric" min="0"></label><label>備註<input id="f-note" autocomplete="off"></label></div>
+    <div class="err" id="f-err" hidden></div>
+    <div class="bar"><div><div><span class="tot num" id="f-total">NT$ 0</span><small id="f-sub">尚未選品項</small></div><button type="button" class="btn" id="f-go" disabled>產生報價單</button></div></div>
+  </section>
+
+  <section id="v-docs" class="stack" hidden><div class="qlist" id="qlist"></div></section>
 </div>
+
+<section id="v-doc" class="stack" hidden>
+  <div class="stack noprint" id="doc-actions"></div>
+  <div id="doc"></div>
+</section>
 </main>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <script>
 const LIFF_ID = "2011822720-4Toj04Eo";
 const API_URL = "https://lshmldbialtwlwdpfrkg.supabase.co/functions/v1/biz-api";
-let items = [], pending = [], state = { channel: "direct", q: "" };
+const PAGE_URL = location.origin + location.pathname;
+let items = [], pending = [], customers = [], rules = { freeShip: 2000, shipFee: 100, validDays: 14 }, me = { name: "", role: "" };
+let kind = "企業團購", view = "price", qty = {}, price = {}, inLiff = false;
 const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const fmt = (n) => Number(n).toLocaleString("en-US");
 const title = (it) => it.flavor ? `${it.name}｜${it.flavor}` : it.name;
-const say = (head, text) => { $("app").hidden = true; $("msg").hidden = false; $("msg").innerHTML = `<b>${esc(head)}</b>${esc(text)}`; };
+const ch = (it) => kind === "團購主" ? it.group : it.direct;
+const say = (head, text) => { $("app").hidden = true; $("v-doc").hidden = true; $("msg").hidden = false; $("msg").innerHTML = `<b>${esc(head)}</b>${esc(text)}`; };
+const match = (it, q) => !q || (title(it) + it.spec).toLowerCase().includes(q);
 
-function render() {
-  for (const c of ["direct", "group"]) $("ch-" + c).setAttribute("aria-pressed", String(state.channel === c));
-  const q = state.q.trim().toLowerCase();
-  const shown = items.filter((it) => !q || (title(it) + it.spec).toLowerCase().includes(q));
-  $("list").innerHTML = shown.length ? shown.map((it) => {
-    const p = it[state.channel], sub = [it.spec, it.note].filter(Boolean).join("　");
-    const flag = !p ? "不提供給團購主" : p.sug < p.low ? "建議價低於最低，先問 Kelvin" : "";
-    return `<div class="row"><span class="name">${esc(title(it))}<span class="sub">${esc(sub)}</span></span><span class="p sug num">${p ? fmt(p.sug) : "—"}</span><span class="p low num">${p ? fmt(p.low) : "—"}</span>${flag ? `<span class="flag">${flag}</span>` : ""}</div>`;
-  }).join("") : `<p class="empty">找不到符合的品項，換個關鍵字試試。</p>`;
-  $("wait").hidden = !pending.length;
-  $("wait-list").innerHTML = pending.map((s) => `<li><span>${esc(s.display_name || "未命名")}</span><button type="button" data-staff="${esc(s.id)}">開通</button></li>`).join("");
-}
-
-async function api(body) {
-  const r = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken: liff.getIDToken(), ...body }) });
+async function api(body, auth = true) {
+  const r = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(auth ? { idToken: liff.getIDToken(), ...body } : body) });
   return { http: r.status, data: await r.json().catch(() => ({})) };
 }
 
-async function load() {
-  const { http, data } = await api({});
-  if (http === 401) {
-    // 登入憑證過期：每個工作階段只重新登入一次，避免來回跳轉
-    let tried = false; try { tried = sessionStorage.getItem("relogin") === "1"; sessionStorage.setItem("relogin", "1"); } catch (_) {}
-    if (tried) return say("無法確認身分", "請關閉這個畫面，再從 LINE 選單重新打開。");
-    liff.logout(); return liff.login({ redirectUri: location.href });
-  }
-  try { sessionStorage.removeItem("relogin"); } catch (_) {}
-  if (data.status === "pending") return say("尚未開通", `${data.name || "你"}的帳號已送出申請。請通知 Kelvin 開通，開通後重新打開這一頁。`);
-  if (data.status !== "ok") return say("暫時無法使用", data.message || "請稍後再試。");
-  items = data.items || []; pending = data.pending || [];
-  $("msg").hidden = true; $("app").hidden = false; render();
+function show(v) {
+  view = v; $("msg").hidden = true; $("v-doc").hidden = true; $("app").hidden = false;
+  for (const s of ["price", "quote", "docs"]) $("v-" + s).hidden = s !== v;
+  document.querySelectorAll("nav button").forEach((b) => { if (b.dataset.view === v) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
+  if (v === "docs") loadDocs();
+  render(); window.scrollTo(0, 0);
 }
 
-async function start() {
-  try { const c = localStorage.getItem("biz-channel"); if (c === "group") state.channel = "group"; } catch (_) {}
-  $("ch-direct").addEventListener("click", () => { state.channel = "direct"; try { localStorage.setItem("biz-channel", "direct"); } catch (_) {} render(); });
-  $("ch-group").addEventListener("click", () => { state.channel = "group"; try { localStorage.setItem("biz-channel", "group"); } catch (_) {} render(); });
-  $("q").addEventListener("input", (e) => { state.q = e.target.value; render(); });
+function render() {
+  document.querySelectorAll(".seg button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.kind === kind)));
+  if (view === "price") {
+    const q = $("q").value.trim().toLowerCase(), shown = items.filter((it) => match(it, q));
+    $("list").innerHTML = shown.length ? shown.map((it) => {
+      const p = ch(it), sub = [it.spec, it.note].filter(Boolean).join("　");
+      const flag = !p ? "不提供給團購主" : p.sug < p.low ? "建議價低於最低，先問 Kelvin" : "";
+      return `<div class="row"><span class="name">${esc(title(it))}<span class="sub">${esc(sub)}</span></span><span class="p sug num">${p ? fmt(p.sug) : "—"}</span><span class="p low num">${p ? fmt(p.low) : "—"}</span>${flag ? `<span class="flag">${flag}</span>` : ""}</div>`;
+    }).join("") : `<p class="empty">找不到符合的品項，換個關鍵字試試。</p>`;
+    $("wait").hidden = !pending.length;
+    $("wait-list").innerHTML = pending.map((s) => `<li><span>${esc(s.display_name || "未命名")}</span><button type="button" data-staff="${esc(s.id)}">開通</button></li>`).join("");
+    $("add").hidden = me.role !== "管理者";
+  }
+  if (view === "quote") {
+    const q = $("qq").value.trim().toLowerCase();
+    // 已選的品項永遠顯示，其餘依搜尋
+    const shown = items.filter((it) => ch(it) && (qty[it.id] > 0 || match(it, q)));
+    $("picks").innerHTML = shown.length ? shown.map((it) => {
+      const p = ch(it), n = qty[it.id] || 0, cur = price[it.id] ?? p.sug;
+      return `<div class="pick"><span class="name">${esc(title(it))}<span class="sub">${esc(it.spec)}　建議價 ${fmt(p.sug)}</span></span>
+      <span class="step"><button type="button" data-dec="${esc(it.id)}" aria-label="減少 ${esc(title(it))}" ${n ? "" : "disabled"}>−</button><output>${n}</output><button type="button" data-inc="${esc(it.id)}" aria-label="增加 ${esc(title(it))}">＋</button></span>
+      ${n ? `<span class="pr"><label style="flex-direction:row;align-items:center;gap:8px">單價<input type="number" inputmode="numeric" min="1" data-price="${esc(it.id)}" value="${cur}"></label><span class="${cur < p.low ? "lowhint" : ""}">最低 ${fmt(p.low)}</span><span class="num" style="margin-left:auto;font-weight:700">${fmt(cur * n)}</span></span>` : ""}</div>`;
+    }).join("") : `<p class="empty">找不到符合的品項，換個關鍵字試試。</p>`;
+    totals();
+  }
+}
+
+function totals() {
+  const lines = items.filter((it) => qty[it.id] > 0 && ch(it));
+  const sub = lines.reduce((s, it) => s + (price[it.id] ?? ch(it).sug) * qty[it.id], 0);
+  const typed = $("f-ship").value.trim(), ship = typed === "" ? (lines.length && sub < rules.freeShip ? rules.shipFee : 0) : Math.max(0, Math.floor(Number(typed)) || 0);
+  $("f-total").textContent = "NT$ " + fmt(sub + ship);
+  $("f-sub").textContent = lines.length ? `${lines.length} 項　小計 ${fmt(sub)}　運費 ${ship ? fmt(ship) : "免運"}` : "尚未選品項";
+  $("f-go").disabled = !lines.length;
+  return { lines, ship: typed === "" ? null : ship };
+}
+
+function fillCustomers() {
+  $("c-pick").innerHTML = `<option value="">新客戶（直接填下方欄位）</option>` + customers.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}（${esc(c.kind)}）</option>`).join("");
+}
+function pickCustomer(id) {
+  const c = customers.find((x) => x.id === id);
+  $("c-name").value = c?.name ?? ""; $("c-contact").value = c?.contact ?? ""; $("c-phone").value = c?.phone ?? ""; $("c-address").value = c?.address ?? ""; $("c-tax").value = c?.tax_id ?? ""; $("c-email").value = c?.email ?? "";
+  if (c) { kind = c.kind; price = {}; render(); }
+}
+
+const OVAL = `<svg aria-hidden="true" viewBox="0 0 330 138" preserveAspectRatio="none"><path d="M150 9 C60 6 6 34 6 70 C6 108 70 132 168 131 C262 130 324 104 324 68 C324 30 258 4 158 7 C148 7 140 8 134 11" fill="none" stroke="#C65F38" stroke-width="2.5" stroke-linecap="round"/></svg>`;
+function docHtml(q) {
+  const code = (i) => "ABCDEFGHJKLMNPQRSTUVWXYZ"[i] ?? String(i + 1);
+  return `<article class="doc">
+  <div class="head"><img src="logo.png" alt="NutriGoWell 小樂指南"><div class="tag">${esc(q.kind)}　<i>${esc(q.quoteNo)}</i>　報價單</div></div>
+  <div class="top"><div><div class="k">報價單　QUOTATION</div><h2>您要的，<br>都算好了。</h2></div>
+    <div class="oval">${OVAL}<div class="a">含稅總計</div><div class="b num">NT$ ${fmt(q.total)}</div></div></div>
+  <div class="info">
+    <div class="wide"><small>客戶</small><b>${esc(q.customer.name)}</b>${q.customer.taxId ? `　統編 ${esc(q.customer.taxId)}` : ""}</div>
+    <div><small>報價日期</small><b class="num">${esc(q.date.replaceAll("-", "/"))}</b></div><div class="rt"><small>有效期限</small><b class="num">${esc(q.validUntil.replaceAll("-", "/"))}</b></div>
+    <div><small>聯絡人</small><b>${esc(q.customer.contact || "—")}</b></div><div class="rt"><small>電話</small><b class="num">${esc(q.customer.phone || "—")}</b></div>
+    <div class="wide"><small>送貨地址</small><b>${esc(q.customer.address || "—")}</b></div>
+  </div>
+  <div class="tw"><table><thead><tr><th>代號</th><th>品項</th><th class="r">數量</th><th class="r">單價</th><th class="r">小計</th></tr></thead><tbody>
+  ${q.lines.map((l, i) => `<tr><td class="c">${code(i)}</td><td><b>${esc(l.name)}</b><span>${esc(l.spec)}</span></td><td class="r num"><b>${fmt(l.qty)}</b></td><td class="r num">${fmt(l.price)}</td><td class="r num">${fmt(l.amount)}</td></tr>`).join("")}
+  </tbody></table></div>
+  <div class="sum num"><span>商品小計</span><span>NT$ ${fmt(q.subtotal)}</span><span>運費</span><span>${q.shipping ? "NT$ " + fmt(q.shipping) : "免運"}</span><span class="big">含稅總計</span><span class="big">NT$ ${fmt(q.total)}</span></div>
+  <p class="terms">報價含稅，有效期限內下單適用此價格。數量、口味與到貨日請與業務確認。${q.note ? `<br>備註：${esc(q.note)}` : ""}</p>
+  <div class="fo"><div><small>報價人</small>${esc(q.by || "小樂指南")}</div><div><small>客戶確認</small><div class="line"></div>簽名／日期</div><div><small>報價單位</small>小樂指南 NutriGoWell<br>量宇生技股份有限公司<br>新北市永和區永和路一段40號5樓之2<br>LINE @nutrigowell</div></div>
+  </article>`;
+}
+
+function showDoc(q, token, staff) {
+  $("app").hidden = true; $("msg").hidden = true; $("v-doc").hidden = false; $("title").hidden = !staff;
+  $("doc").innerHTML = docHtml(q);
+  const url = `${PAGE_URL}?q=${token}`;
+  const text = `【小樂指南報價單】${q.customer.name} 您好，這是您的報價單（${q.quoteNo}），有效期限 ${q.validUntil.replaceAll("-", "/")}。\n${url}`;
+  $("doc-actions").innerHTML = staff
+    ? `<a class="btn" href="https://line.me/R/share?text=${encodeURIComponent(text)}">用 LINE 傳給客戶</a>
+       <div class="grid2"><button type="button" class="btn ghost" id="d-copy">複製連結</button><a class="btn ghost" id="d-open" href="${esc(url)}" target="_blank" rel="noopener">開啟可列印版</a></div>
+       <button type="button" class="btn ghost" id="d-back">回到業務開發系統</button>`
+    : `<button type="button" class="btn" id="d-print">列印或存成 PDF</button>`;
+  $("d-copy")?.addEventListener("click", async (e) => { try { await navigator.clipboard.writeText(url); e.target.textContent = "已複製"; } catch (_) { e.target.textContent = "請長按連結複製"; $("doc-actions").insertAdjacentHTML("beforeend", `<input readonly value="${esc(url)}">`); } });
+  $("d-open")?.addEventListener("click", (e) => { if (inLiff && liff.isInClient()) { e.preventDefault(); liff.openWindow({ url, external: true }); } });
+  $("d-back")?.addEventListener("click", () => show("docs"));
+  $("d-print")?.addEventListener("click", () => window.print());
+  window.scrollTo(0, 0);
+}
+
+async function loadDocs() {
+  $("qlist").innerHTML = `<p class="empty">讀取中</p>`;
+  const { data } = await api({ action: "quoteList" });
+  const qs = data.quotes || [];
+  $("qlist").innerHTML = qs.length ? qs.map((q) => `<button type="button" data-token="${esc(q.token)}"><span class="name">${esc(q.customer)}</span><span class="t num">${fmt(q.total)}</span><span class="sub">${esc(q.quoteNo)}　${esc(q.date.replaceAll("-", "/"))}　${esc(q.by)}</span><span class="sub" style="text-align:right">${esc(q.kind)}</span></button>`).join("") : `<p class="empty">還沒有報價單。到「開報價單」開第一張。</p>`;
+}
+
+async function submitQuote() {
+  const { lines, ship } = totals(), err = $("f-err"); err.hidden = true;
+  const name = $("c-name").value.trim();
+  if (!name) { err.textContent = "請填客戶名稱"; err.hidden = false; $("c-name").focus(); return; }
+  $("f-go").disabled = true; $("f-go").textContent = "產生中";
+  try {
+    const { data } = await api({ action: "quoteCreate", kind, shipping: ship, note: $("f-note").value,
+      customer: { id: $("c-pick").value || undefined, name, contact: $("c-contact").value, phone: $("c-phone").value, address: $("c-address").value, taxId: $("c-tax").value, email: $("c-email").value },
+      lines: lines.map((it) => ({ id: it.id, qty: qty[it.id], price: price[it.id] })) });
+    if (data.status !== "ok") { err.textContent = data.message || "無法產生報價單，請再試一次"; err.hidden = false; return; }
+    qty = {}; price = {}; for (const id of ["c-pick", "c-name", "c-contact", "c-phone", "c-address", "c-tax", "c-email", "f-ship", "f-note", "qq"]) $(id).value = "";
+    api({}).then(({ data: d }) => { if (d.status === "ok") { customers = d.customers || []; fillCustomers(); } }).catch(() => {});
+    showDoc(data.quote, data.token, true);
+  } catch (_) { err.textContent = "連線失敗，請再試一次"; err.hidden = false; }
+  finally { $("f-go").textContent = "產生報價單"; totals(); }
+}
+
+function wire() {
+  document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => show(b.dataset.view)));
+  document.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => { kind = b.dataset.kind; price = {}; try { localStorage.setItem("biz-kind", kind); } catch (_) {} render(); }));
+  $("q").addEventListener("input", render); $("qq").addEventListener("input", render); $("f-ship").addEventListener("input", totals);
+  $("c-pick").addEventListener("change", (e) => pickCustomer(e.target.value));
+  $("picks").addEventListener("click", (e) => {
+    const inc = e.target.closest("[data-inc]"), dec = e.target.closest("[data-dec]"); if (!inc && !dec) return;
+    const id = (inc || dec).dataset.inc || (inc || dec).dataset.dec; qty[id] = Math.max(0, (qty[id] || 0) + (inc ? 1 : -1)); if (!qty[id]) delete price[id]; render();
+  });
+  $("picks").addEventListener("change", (e) => { const id = e.target.dataset?.price; if (!id) return; const v = Math.floor(Number(e.target.value)); if (v >= 1) price[id] = v; else delete price[id]; render(); });
+  $("f-go").addEventListener("click", submitQuote);
+  $("qlist").addEventListener("click", async (e) => { const b = e.target.closest("button[data-token]"); if (!b) return; const { data } = await api({ action: "quoteView", token: b.dataset.token }, false); if (data.status === "ok") showDoc(data.quote, b.dataset.token, true); });
   $("wait-list").addEventListener("click", async (e) => {
-    const b = e.target.closest("button[data-staff]"); if (!b) return;
-    b.disabled = true; b.textContent = "開通中";
+    const b = e.target.closest("button[data-staff]"); if (!b) return; b.disabled = true; b.textContent = "開通中";
     try { const { data } = await api({ action: "approve", staffId: b.dataset.staff }); if (data.status === "ok") { pending = data.pending || []; render(); return; } } catch (_) {}
     b.disabled = false; b.textContent = "再試一次";
   });
+  $("a-save").addEventListener("click", async () => {
+    const err = $("a-err"); err.hidden = true; $("a-save").disabled = true;
+    try {
+      const { data } = await api({ action: "itemAdd", item: { kind: $("a-kind").value, name: $("a-name").value, flavor: $("a-flavor").value, spec: $("a-spec").value, note: $("a-note").value, cost: Number($("a-cost").value), base: Number($("a-base").value), noGroup: $("a-nogroup").checked } });
+      if (data.status === "ok") { items = data.items; for (const id of ["a-name", "a-flavor", "a-spec", "a-note", "a-cost", "a-base"]) $(id).value = ""; $("a-nogroup").checked = false; $("add").open = false; render(); }
+      else { err.textContent = data.message || "無法新增，請再試一次"; err.hidden = false; }
+    } catch (_) { err.textContent = "連線失敗，請再試一次"; err.hidden = false; }
+    $("a-save").disabled = false;
+  });
+}
+
+async function start() {
+  const params = new URLSearchParams(location.search), token = params.get("q");
+  if (token) { // 客戶打開的報價單連結：不需要登入
+    try { const { data } = await api({ action: "quoteView", token }, false); if (data.status === "ok") return showDoc(data.quote, token, false); } catch (_) {}
+    return say("找不到這張報價單", "連結可能不完整，請向業務再要一次。");
+  }
+  wire();
+  try { const k = localStorage.getItem("biz-kind"); if (k === "團購主") kind = k; } catch (_) {}
   try {
-    await liff.init({ liffId: LIFF_ID });
+    await liff.init({ liffId: LIFF_ID }); inLiff = true;
     if (!liff.isLoggedIn()) return liff.login({ redirectUri: location.href });
-    await load();
+    const { http, data } = await api({});
+    if (http === 401) {
+      let tried = false; try { tried = sessionStorage.getItem("relogin") === "1"; sessionStorage.setItem("relogin", "1"); } catch (_) {}
+      if (tried) return say("無法確認身分", "請關閉這個畫面，再從 LINE 選單重新打開。");
+      liff.logout(); return liff.login({ redirectUri: location.href });
+    }
+    try { sessionStorage.removeItem("relogin"); } catch (_) {}
+    if (data.status === "pending") return say("尚未開通", `${data.name || "你"}的帳號已送出申請。請通知 Kelvin 開通，開通後重新打開這一頁。`);
+    if (data.status !== "ok") return say("暫時無法使用", data.message || "請稍後再試。");
+    items = data.items || []; pending = data.pending || []; customers = data.customers || []; rules = data.rules || rules; me = data.me || me;
+    fillCustomers();
+    const v = new URLSearchParams(location.search).get("v");
+    show(["price", "quote", "docs"].includes(v) ? v : "price");
   } catch (e) { say("暫時無法使用", "請關閉這個畫面，再從 LINE 選單重新打開。"); }
 }
 start();
