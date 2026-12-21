@@ -243,7 +243,7 @@ function docHtml(q) {
   const code = (i) => "ABCDEFGHJKLMNPQRSTUVWXYZ"[i] ?? String(i + 1);
   return `<article class="doc">
   <div class="head"><img src="logo.png" alt="NutriGoWell 小樂指南"><div class="tag">${esc(q.kind)}　<i>${esc(q.quoteNo)}</i>　報價單</div></div>
-  <div class="top"><div><div class="k">報價單　QUOTATION</div><h2>您要的，<br>都算好了。</h2></div>
+  <div class="top"><div><div class="k">QUOTATION</div><h2>報價單</h2></div>
     <div class="oval">${OVAL}<div class="a">含稅總計</div><div class="b num">NT$ ${fmt(q.total)}</div></div></div>
   <div class="info">
     <div class="wide"><small>客戶</small><b>${esc(q.customer.name)}</b>${q.customer.taxId ? `　統編 ${esc(q.customer.taxId)}` : ""}</div>
@@ -270,11 +270,9 @@ function showDoc(q, token, staff, mailTo) {
   const mail = `mailto:${encodeURIComponent(to)}?cc=${encodeURIComponent("admin@nutrigowell.com")}&subject=${encodeURIComponent(`小樂指南報價單 ${q.quoteNo}｜${q.customer.name}`)}&body=${encodeURIComponent(`${q.customer.contact || q.customer.name} 您好，\n\n這是您的報價單（${q.quoteNo}），含稅總計 NT$ ${fmt(q.total)}，有效期限 ${q.validUntil.replaceAll("-", "/")}。\n\n線上查看與列印：\n${url}\n\n有任何調整請直接回信，謝謝。\n\n${q.by || ""}\n小樂指南 NutriGoWell`)}`;
   $("doc-actions").innerHTML = staff
     ? `<a class="btn" href="https://line.me/R/share?text=${encodeURIComponent(text)}">用 LINE 傳給客戶</a>
-       <div class="grid2"><a class="btn ghost" id="d-mail" href="${esc(mail)}">寄 Email</a><button type="button" class="btn ghost" id="d-copy">複製連結</button></div>
-       <a class="btn ghost" id="d-open" href="${esc(url)}" target="_blank" rel="noopener">開啟可列印版</a>
+       <div class="grid2"><a class="btn ghost" id="d-mail" href="${esc(mail)}">寄 Email</a><a class="btn ghost" id="d-open" href="${esc(url)}" target="_blank" rel="noopener">開啟可列印版</a></div>
        <button type="button" class="btn ghost" id="d-back">回到業務開發系統</button>`
     : `<button type="button" class="btn" id="d-print">列印或存成 PDF</button>`;
-  $("d-copy")?.addEventListener("click", async (e) => { try { await navigator.clipboard.writeText(url); e.target.textContent = "已複製"; } catch (_) { e.target.textContent = "請長按連結複製"; $("doc-actions").insertAdjacentHTML("beforeend", `<input readonly value="${esc(url)}">`); } });
   $("d-open")?.addEventListener("click", (e) => { if (inLiff && liff.isInClient()) { e.preventDefault(); liff.openWindow({ url, external: true }); } });
   $("d-back")?.addEventListener("click", () => show("docs"));
   $("d-print")?.addEventListener("click", () => window.print());
