@@ -106,8 +106,6 @@ details summary{cursor:pointer;font-weight:700;padding:6px 0}
 .doc .chk{display:inline-block;width:15px;height:15px;border:1.5px solid var(--rule);vertical-align:middle}
 .doc .fo .line{margin-bottom:4px}
 .qlist .ok{color:var(--accent-text);font-weight:700}
-.drop .k{display:flex;justify-content:space-between;align-items:center}
-.drop .k button{background:none;border:0;color:var(--accent-text);font-weight:700;cursor:pointer;padding:4px 0;letter-spacing:0}
 .drop .pick{border-bottom-color:rgba(23,50,79,.35)}
 .pdfbox{position:fixed;left:-10000px;top:0;width:794px;background:#fff}
 .pdfbox .doc{border:0;padding:44px 48px;margin:0}
@@ -174,8 +172,7 @@ details summary{cursor:pointer;font-weight:700;padding:6px 0}
     <div><span class="k">轉成出貨單</span><div class="name" id="n-title"></div></div>
     <div class="grid2"><label>出貨日期<input id="n-date" type="date"></label><label>溫層<select id="n-temp"><option>常溫</option><option>冷藏</option><option>冷凍</option></select></label></div>
     <div id="n-drops" class="stack"></div>
-    <button type="button" class="btn ghost" id="n-add">加一個收貨點</button>
-    <label>備註（可不填）<input id="n-note" autocomplete="off"></label>
+    <label>備註（有特別需求寫在這裡，例如分送其他地點）<input id="n-note" autocomplete="off"></label>
     <div class="err" id="n-err" hidden></div>
     <div class="bar"><div><div><span class="tot num" id="n-total">共 0 件</span><small id="n-sub"></small></div><button type="button" class="btn" id="n-go">產生出貨單</button></div></div>
   </section>
@@ -193,7 +190,7 @@ const API_URL = "https://lshmldbialtwlwdpfrkg.supabase.co/functions/v1/biz-api";
 const PAGE_URL = location.origin + location.pathname;
 let items = [], pending = [], customers = [], rules = { freeShip: 2000, shipFee: 100, validDays: 14 }, me = { name: "", role: "" };
 let kind = "企業團購", view = "price", qty = {}, price = {}, inLiff = false;
-let dn = null; // 轉出貨單中的資料：{ token, quote, drops:[{name,contact,phone,address,qty:{行號:數量}}] }
+let dn = null; // 轉出貨單中的資料：{ token, quote, drops:[{name,contact,phone,address,qty:{行號:數量}}] }；目前一張只開一個收貨點
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const fmt = (n) => Number(n).toLocaleString("en-US");
@@ -321,6 +318,12 @@ async function makePdf(html) {
     let pages = 0;
     for (const el of box.querySelectorAll(".doc")) {
       const canvas = await html2canvas(el, { scale: 2, backgroundColor: "#ffffff", logging: false }), pagePx = Math.floor(canvas.width * H / W);
+      if (canvas.height <= pagePx * 1.25) { // 一頁或只超出一點：整張縮進一頁，避免多出一張幾乎空白的紙
+        const k = Math.min(1, pagePx / canvas.height), w = W * k;
+        if (pages++) pdf.addPage();
+        pdf.addImage(canvas.toDataURL("image/jpeg", 0.9), "JPEG", (W - w) / 2, 0, w, canvas.height * w / canvas.width);
+        continue;
+      }
       for (let y = 0; y < canvas.height; y += pagePx) {
         const hgt = Math.min(pagePx, canvas.height - y), c = document.createElement("canvas"); c.width = canvas.width; c.height = hgt;
         const ctx = c.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, hgt); ctx.drawImage(canvas, 0, y, canvas.width, hgt, 0, 0, canvas.width, hgt);
@@ -391,7 +394,7 @@ function startDn(q, token) {
 }
 function renderDn() {
   $("n-drops").innerHTML = dn.drops.map((p, i) => `<div class="box drop" data-drop="${i}">
-    <span class="k">收貨點 ${i + 1}${dn.drops.length > 1 ? `<button type="button" data-del="${i}">移除</button>` : ""}</span>
+    <span class="k">收貨點</span>
     <label>收貨點名稱<input data-f="name" autocomplete="off" value="${esc(p.name)}"></label>
     <div class="grid2"><label>聯絡人<input data-f="contact" autocomplete="off" value="${esc(p.contact)}"></label><label>電話<input data-f="phone" type="tel" autocomplete="off" value="${esc(p.phone)}"></label></div>
     <label>送貨地址<input data-f="address" autocomplete="off" value="${esc(p.address)}"></label>
@@ -410,7 +413,7 @@ function dnTotals() {
 async function submitDn() {
   const err = $("n-err"); err.hidden = true; $("n-go").disabled = true; $("n-go").textContent = "產生中";
   try {
-    const { data } = await api({ action: "dnCreate", quoteToken: dn.token, shipDate: $("n-date").value, temp: $("n-temp").value, note: $("n-note").value, drops: dn.drops });
+    const { data } = await api({ action: "dnCreate", quoteToken: dn.token, shipDate: $("n-date").value, temp: $("n-temp").value, note: $("n-note").value, drops: dn.drops.slice(0, 1) });
     if (data.status !== "ok") { err.textContent = data.message || "無法產生出貨單，請再試一次"; err.hidden = false; return; }
     dn = null; showDoc(data.delivery, data.token, true, undefined, "d");
   } catch (_) { err.textContent = "連線失敗，請再試一次"; err.hidden = false; }
@@ -458,12 +461,10 @@ function wire() {
   $("dlist").addEventListener("click", async (e) => { const b = e.target.closest("button[data-token]"); if (!b) return; const { data } = await api({ action: "dnView", token: b.dataset.token }, false); if (data.status === "ok") showDoc(data.delivery, b.dataset.token, true, undefined, "d"); });
   $("n-drops").addEventListener("input", (e) => { const f = e.target.dataset?.f, box = e.target.closest("[data-drop]"); if (f && box) dn.drops[Number(box.dataset.drop)][f] = e.target.value; });
   $("n-drops").addEventListener("click", (e) => {
-    const box = e.target.closest("[data-drop]"), del = e.target.closest("[data-del]"), inc = e.target.closest("[data-inc]"), dec = e.target.closest("[data-dec]");
-    if (del) { dn.drops.splice(Number(del.dataset.del), 1); return renderDn(); }
+    const box = e.target.closest("[data-drop]"), inc = e.target.closest("[data-inc]"), dec = e.target.closest("[data-dec]");
     if (!box || (!inc && !dec)) return;
     const p = dn.drops[Number(box.dataset.drop)], no = (inc || dec).dataset.inc || (inc || dec).dataset.dec; p.qty[no] = Math.max(0, (p.qty[no] || 0) + (inc ? 1 : -1)); renderDn();
   });
-  $("n-add").addEventListener("click", () => { dn.drops.push({ name: "", contact: "", phone: "", address: "", qty: {} }); renderDn(); });
   $("n-go").addEventListener("click", submitDn);
   $("wait-list").addEventListener("click", async (e) => {
     const b = e.target.closest("button[data-staff]"); if (!b) return; b.disabled = true; b.textContent = "開通中";
