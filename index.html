@@ -15,7 +15,13 @@ html,body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--bo
 main{max-width:640px;margin:0 auto;padding:16px 18px 120px;display:flex;flex-direction:column;gap:16px}
 h1{font-family:var(--display);font-weight:900;margin:0;font-size:28px;letter-spacing:2px}
 button,input,select,textarea{font:inherit;color:inherit}
-input,select,textarea{width:100%;padding:11px 12px;border:2px solid var(--rule);background:#fff;border-radius:0;font-size:16px}
+/* 欄位統一高度與外觀：iPhone 的日期欄與下拉選單預設比較大，會撐出格子 */
+input,select,textarea{display:block;width:100%;min-width:0;height:48px;margin:0;padding:0 12px;border:2px solid var(--rule);background:#fff;border-radius:0;font-size:16px;line-height:1.2;-webkit-appearance:none;appearance:none}
+textarea{height:auto;padding:11px 12px}
+input[type=date]{text-align:left}
+input::-webkit-date-and-time-value{text-align:left;margin:0}
+select{padding-right:34px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%2317324F' stroke-width='2'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center}
+input[type=checkbox]{display:inline-block;width:20px;height:20px;padding:0;-webkit-appearance:auto;appearance:auto}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .num{font-variant-numeric:tabular-nums}
 [hidden]{display:none!important}
@@ -49,10 +55,10 @@ nav button[aria-current="page"]{border-bottom-color:var(--accent)}
 .box ul{list-style:none;margin:0;padding:0}
 .box li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0}
 .box li button{background:var(--ink);color:var(--paper);border:0;padding:8px 18px;font-weight:700;cursor:pointer}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-label{display:flex;flex-direction:column;gap:4px;font-size:13px;letter-spacing:1px;color:var(--accent-text)}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+label{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:13px;letter-spacing:1px;color:var(--accent-text)}
 label.chk{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:15px;letter-spacing:0}
-label.chk input{width:auto}
+label.chk input{flex:none}
 details summary{cursor:pointer;font-weight:700;padding:6px 0}
 .pick{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--rule)}
 .step{display:grid;grid-template-columns:44px 3em 44px;align-items:center;border:2px solid var(--rule)}
@@ -60,7 +66,7 @@ details summary{cursor:pointer;font-weight:700;padding:6px 0}
 .step output{text-align:center;font-weight:700;font-size:18px}
 .step button:disabled{opacity:.3}
 .pr{grid-column:1/-1;display:flex;gap:8px;align-items:center;font-size:14px}
-.pr input{width:7em;padding:8px 10px}
+.pr input{width:7em;height:40px;padding:0 10px}
 .pr .lowhint{color:var(--accent-text);font-weight:700}
 .bar{position:fixed;left:0;right:0;bottom:0;background:var(--paper);border-top:2px solid var(--rule);padding:10px 18px calc(10px + env(safe-area-inset-bottom))}
 .bar>div{max-width:604px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center}
@@ -107,6 +113,10 @@ details summary{cursor:pointer;font-weight:700;padding:6px 0}
 .doc .fo .line{margin-bottom:4px}
 .qlist .ok{color:var(--accent-text);font-weight:700}
 .drop .pick{border-bottom-color:rgba(23,50,79,.35)}
+.drop .k{display:flex;justify-content:space-between;align-items:center}
+.drop .k button{background:none;border:0;color:var(--accent-text);font-weight:700;font-size:15px;cursor:pointer;padding:4px 0 4px 12px;letter-spacing:0;text-decoration:underline}
+.rcv{display:flex;flex-direction:column;gap:2px}
+.rcv b{font-size:18px}
 .pdfbox{position:fixed;left:-10000px;top:0;width:794px;background:#fff}
 .pdfbox .doc{border:0;padding:44px 48px;margin:0}
 .pdfbox .qrs img{width:104px}
@@ -386,7 +396,7 @@ function showDoc(q, token, staff, mailTo, type = "q") {
 // ---- 報價單轉出貨單 ----
 function startDn(q, token) {
   const all = Object.fromEntries(q.lines.map((l) => [l.no, l.qty]));
-  dn = { token, quote: q, drops: [{ name: q.customer.name, contact: q.customer.contact, phone: q.customer.phone, address: q.customer.address, qty: all }] };
+  dn = { token, quote: q, edit: false, drops: [{ name: q.customer.name, contact: q.customer.contact, phone: q.customer.phone, address: q.customer.address, qty: all }] };
   const d = new Date(Date.now() + 3 * 864e5), pad = (n) => String(n).padStart(2, "0");
   $("n-date").value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; $("n-temp").value = "常溫"; $("n-note").value = q.note || ""; $("n-err").hidden = true;
   $("n-title").textContent = `${q.customer.name}　${q.quoteNo}`;
@@ -394,10 +404,11 @@ function startDn(q, token) {
 }
 function renderDn() {
   $("n-drops").innerHTML = dn.drops.map((p, i) => `<div class="box drop" data-drop="${i}">
-    <span class="k">收貨點</span>
-    <label>收貨點名稱<input data-f="name" autocomplete="off" value="${esc(p.name)}"></label>
+    <span class="k">收貨資訊（沿用報價單）<button type="button" data-edit>${dn.edit ? "完成" : "修改"}</button></span>
+    ${dn.edit ? `<label>收貨點名稱<input data-f="name" autocomplete="off" value="${esc(p.name)}"></label>
     <div class="grid2"><label>聯絡人<input data-f="contact" autocomplete="off" value="${esc(p.contact)}"></label><label>電話<input data-f="phone" type="tel" autocomplete="off" value="${esc(p.phone)}"></label></div>
-    <label>送貨地址<input data-f="address" autocomplete="off" value="${esc(p.address)}"></label>
+    <label>送貨地址<input data-f="address" autocomplete="off" value="${esc(p.address)}"></label>`
+    : `<div class="rcv"><b>${esc(p.name || "未填收貨點名稱")}</b><span>${esc([p.contact, p.phone].filter(Boolean).join("　") || "未填聯絡人與電話")}</span><span>${esc(p.address || "未填送貨地址")}</span></div>`}
     ${dn.quote.lines.map((l) => { const n = p.qty[l.no] || 0; return `<div class="pick"><span class="name">${esc(l.name)}<span class="sub">${esc(l.spec)}　報價 ${fmt(l.qty)}</span></span>
       <span class="step"><button type="button" data-dec="${l.no}" aria-label="減少 ${esc(l.name)}" ${n ? "" : "disabled"}>−</button><output>${n}</output><button type="button" data-inc="${l.no}" aria-label="增加 ${esc(l.name)}">＋</button></span></div>`; }).join("")}
   </div>`).join("");
@@ -462,6 +473,7 @@ function wire() {
   $("n-drops").addEventListener("input", (e) => { const f = e.target.dataset?.f, box = e.target.closest("[data-drop]"); if (f && box) dn.drops[Number(box.dataset.drop)][f] = e.target.value; });
   $("n-drops").addEventListener("click", (e) => {
     const box = e.target.closest("[data-drop]"), inc = e.target.closest("[data-inc]"), dec = e.target.closest("[data-dec]");
+    if (e.target.closest("[data-edit]")) { dn.edit = !dn.edit; return renderDn(); }
     if (!box || (!inc && !dec)) return;
     const p = dn.drops[Number(box.dataset.drop)], no = (inc || dec).dataset.inc || (inc || dec).dataset.dec; p.qty[no] = Math.max(0, (p.qty[no] || 0) + (inc ? 1 : -1)); renderDn();
   });
