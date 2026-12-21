@@ -29,7 +29,7 @@ input[type=checkbox]{display:inline-block;width:20px;height:20px;padding:0;-webk
 .msg{border-top:2px solid var(--rule);padding-top:16px}
 .msg b{display:block;font-family:var(--display);font-weight:900;font-size:22px;margin-bottom:6px}
 .err{background:var(--accent);color:#fff;padding:10px 12px;font-weight:700}
-nav{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:2px solid var(--rule)}
+nav{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:2px solid var(--rule)}
 nav button{background:none;border:0;padding:10px 4px;font-weight:700;font-size:15px;cursor:pointer;border-bottom:4px solid transparent;margin-bottom:-2px}
 nav button[aria-current="page"]{border-bottom-color:var(--accent)}
 .stack{display:flex;flex-direction:column;gap:16px}
@@ -135,6 +135,7 @@ details summary{cursor:pointer;font-weight:700;padding:6px 0}
     <button type="button" data-view="price">查價</button>
     <button type="button" data-view="quote">開報價單</button>
     <button type="button" data-view="docs">查單據</button>
+    <button type="button" data-view="cust">客戶</button>
   </nav>
 
   <section id="v-price" class="stack" hidden>
@@ -178,6 +179,30 @@ details summary{cursor:pointer;font-weight:700;padding:6px 0}
     <div><span class="k">出貨單</span><div class="qlist" id="dlist"></div></div>
   </section>
 
+  <section id="v-cust" class="stack" hidden>
+    <button type="button" class="btn" id="u-new">新增客戶</button>
+    <input id="u-q" type="search" placeholder="搜尋客戶名稱、聯絡人或電話" autocomplete="off" aria-label="搜尋客戶">
+    <div class="qlist" id="u-list"></div>
+    <details id="u-off-wrap" hidden><summary>已停用的客戶</summary><div class="qlist" id="u-off"></div></details>
+  </section>
+
+  <section id="v-cedit" class="stack" hidden>
+    <span class="k" id="e-title">新增客戶</span>
+    <label>客戶名稱<input id="e-name" autocomplete="off"></label>
+    <label>類型<select id="e-kind"><option>企業團購</option><option>團購主</option></select></label>
+    <div class="grid2"><label>聯絡人<input id="e-contact" autocomplete="off"></label><label>電話<input id="e-phone" type="tel" autocomplete="off"></label></div>
+    <label>送貨地址<input id="e-address" autocomplete="off"></label>
+    <div class="grid2"><label>統一編號<input id="e-tax" inputmode="numeric" autocomplete="off"></label><label>Email<input id="e-email" type="email" inputmode="email" autocomplete="off"></label></div>
+    <div class="err" id="e-err" hidden></div>
+    <button type="button" class="btn" id="e-save">儲存</button>
+    <div id="e-more" class="stack" hidden>
+      <button type="button" class="btn ghost" id="e-quote">用這位客戶開報價單</button>
+      <div><span class="k">往來紀錄</span><div class="qlist" id="e-docs"></div></div>
+      <button type="button" class="btn ghost" id="e-off">停用這位客戶</button>
+    </div>
+    <button type="button" class="btn ghost" id="e-back">回到客戶名單</button>
+  </section>
+
   <section id="v-dn" class="stack" hidden>
     <div><span class="k">轉成出貨單</span><div class="name" id="n-title"></div></div>
     <div class="grid2"><label>出貨日期<input id="n-date" type="date"></label><label>溫層<select id="n-temp"><option>常溫</option><option>冷藏</option><option>冷凍</option></select></label></div>
@@ -216,9 +241,10 @@ async function api(body, auth = true) {
 
 function show(v) {
   view = v; $("msg").hidden = true; $("v-doc").hidden = true; $("app").hidden = false;
-  for (const s of ["price", "quote", "docs", "dn"]) $("v-" + s).hidden = s !== v;
+  for (const s of ["price", "quote", "docs", "cust", "cedit", "dn"]) $("v-" + s).hidden = s !== v;
   document.querySelectorAll("nav button").forEach((b) => { if (b.dataset.view === v) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
   if (v === "docs") loadDocs();
+  if (v === "cust") renderCust();
   render(); window.scrollTo(0, 0);
 }
 
@@ -260,7 +286,7 @@ function totals() {
 }
 
 function fillCustomers() {
-  $("c-pick").innerHTML = `<option value="">新客戶（直接填下方欄位）</option>` + customers.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}（${esc(c.kind)}）</option>`).join("");
+  $("c-pick").innerHTML = `<option value="">新客戶（直接填下方欄位）</option>` + customers.filter((c) => c.active !== false).map((c) => `<option value="${esc(c.id)}">${esc(c.name)}（${esc(c.kind)}）</option>`).join("");
 }
 function pickCustomer(id) {
   const c = customers.find((x) => x.id === id);
@@ -431,6 +457,51 @@ async function submitDn() {
   finally { $("n-go").textContent = "產生出貨單"; if (dn) dnTotals(); }
 }
 
+// ---- 客戶名單 ----
+let editing = null; // 正在看的客戶 id；null 表示新增
+const custRow = (c) => `<button type="button" data-cust="${esc(c.id)}"><span class="name">${esc(c.name)}</span><span class="sub" style="text-align:right">${esc(c.kind)}</span><span class="sub">${esc([c.contact, c.phone].filter(Boolean).join("　") || "未填聯絡人")}</span><span class="sub" style="text-align:right">${esc(c.address ? c.address.slice(0, 12) : "")}</span></button>`;
+function renderCust() {
+  const q = $("u-q").value.trim().toLowerCase(), hit = (c) => !q || [c.name, c.contact, c.phone].join(" ").toLowerCase().includes(q);
+  const on = customers.filter((c) => c.active !== false && hit(c)), off = customers.filter((c) => c.active === false && hit(c));
+  $("u-list").innerHTML = on.length ? on.map(custRow).join("") : `<p class="empty">${q ? "找不到符合的客戶。" : "還沒有客戶。按「新增客戶」建第一位，或直接開報價單，客戶會自動存進來。"}</p>`;
+  $("u-off-wrap").hidden = !off.length; $("u-off").innerHTML = off.map(custRow).join("");
+}
+function openCust(id) {
+  const c = customers.find((x) => x.id === id) || null; editing = c ? c.id : null;
+  $("e-title").textContent = c ? "客戶資料" : "新增客戶"; $("e-err").hidden = true;
+  $("e-name").value = c?.name ?? ""; $("e-kind").value = c?.kind ?? kind; $("e-contact").value = c?.contact ?? ""; $("e-phone").value = c?.phone ?? "";
+  $("e-address").value = c?.address ?? ""; $("e-tax").value = c?.tax_id ?? ""; $("e-email").value = c?.email ?? "";
+  $("e-more").hidden = !c; $("e-save").textContent = "儲存";
+  if (c) { $("e-off").textContent = c.active === false ? "恢復這位客戶" : "停用這位客戶"; $("e-quote").hidden = c.active === false; loadCustDocs(c.id); }
+  show("cedit");
+}
+async function loadCustDocs(id) {
+  $("e-docs").innerHTML = `<p class="empty">讀取中</p>`;
+  const { data } = await api({ action: "quoteList", customerId: id });
+  if (editing !== id) return;
+  const rows = [...(data.quotes || []).map((q) => ({ t: "q", token: q.token, no: q.quoteNo, date: q.date, right: "NT$ " + fmt(q.total), tag: q.state === "已成交" ? "報價單　已成交" : "報價單", by: q.by })),
+    ...(data.deliveries || []).map((d) => ({ t: "d", token: d.token, no: d.dnNo, date: d.date, right: fmt(d.qty) + " 件", tag: "出貨單", by: d.by }))].sort((a, b) => (a.date < b.date ? 1 : -1));
+  $("e-docs").innerHTML = rows.length ? rows.map((r) => `<button type="button" data-token="${esc(r.token)}" data-type="${r.t}"><span class="name">${esc(r.no)}</span><span class="t num">${esc(r.right)}</span><span class="sub">${esc(day(r.date))}　${esc(r.by)}</span><span class="sub" style="text-align:right">${esc(r.tag)}</span></button>`).join("") : `<p class="empty">還沒有單據。</p>`;
+}
+async function saveCust() {
+  const err = $("e-err"); err.hidden = true;
+  const customer = { id: editing || undefined, kind: $("e-kind").value, name: $("e-name").value.trim(), contact: $("e-contact").value, phone: $("e-phone").value, address: $("e-address").value, taxId: $("e-tax").value, email: $("e-email").value.trim() };
+  if (!customer.name) { err.textContent = "請填客戶名稱"; err.hidden = false; $("e-name").focus(); return; }
+  $("e-save").disabled = true;
+  try {
+    const { data } = await api({ action: "custSave", customer });
+    if (data.status !== "ok") { err.textContent = data.message || "無法儲存，請再試一次"; err.hidden = false; return; }
+    customers = data.customers || []; fillCustomers(); openCust(data.id); $("e-save").textContent = "已儲存";
+  } catch (_) { err.textContent = "連線失敗，請再試一次"; err.hidden = false; }
+  finally { $("e-save").disabled = false; }
+}
+async function toggleCust() {
+  const c = customers.find((x) => x.id === editing); if (!c) return;
+  $("e-off").disabled = true;
+  try { const { data } = await api({ action: "custActive", id: c.id, active: c.active === false }); if (data.status === "ok") { customers = data.customers || []; fillCustomers(); openCust(c.id); } } catch (_) {}
+  $("e-off").disabled = false;
+}
+
 async function loadDocs() {
   $("qlist").innerHTML = `<p class="empty">讀取中</p>`; $("dlist").innerHTML = "";
   const { data } = await api({ action: "quoteList" });
@@ -478,6 +549,18 @@ function wire() {
     const p = dn.drops[Number(box.dataset.drop)], no = (inc || dec).dataset.inc || (inc || dec).dataset.dec; p.qty[no] = Math.max(0, (p.qty[no] || 0) + (inc ? 1 : -1)); renderDn();
   });
   $("n-go").addEventListener("click", submitDn);
+  $("u-new").addEventListener("click", () => openCust(null));
+  $("u-q").addEventListener("input", renderCust);
+  for (const id of ["u-list", "u-off"]) $(id).addEventListener("click", (e) => { const b = e.target.closest("button[data-cust]"); if (b) openCust(b.dataset.cust); });
+  $("e-save").addEventListener("click", saveCust);
+  $("e-off").addEventListener("click", toggleCust);
+  $("e-back").addEventListener("click", () => show("cust"));
+  $("e-quote").addEventListener("click", () => { const id = editing; show("quote"); $("c-pick").value = id; pickCustomer(id); });
+  $("e-docs").addEventListener("click", async (e) => {
+    const b = e.target.closest("button[data-token]"); if (!b) return; const isDn = b.dataset.type === "d";
+    const { data } = await api({ action: isDn ? "dnView" : "quoteView", token: b.dataset.token }, false);
+    if (data.status === "ok") showDoc(isDn ? data.delivery : data.quote, b.dataset.token, true, undefined, isDn ? "d" : "q");
+  });
   $("wait-list").addEventListener("click", async (e) => {
     const b = e.target.closest("button[data-staff]"); if (!b) return; b.disabled = true; b.textContent = "開通中";
     try { const { data } = await api({ action: "approve", staffId: b.dataset.staff }); if (data.status === "ok") { pending = data.pending || []; render(); return; } } catch (_) {}
@@ -522,7 +605,7 @@ async function start() {
     items = data.items || []; pending = data.pending || []; customers = data.customers || []; rules = data.rules || rules; me = data.me || me;
     fillCustomers();
     const v = new URLSearchParams(location.search).get("v");
-    show(["price", "quote", "docs"].includes(v) ? v : "price");
+    show(["price", "quote", "docs", "cust"].includes(v) ? v : "price");
   } catch (e) { say("暫時無法使用", "請關閉這個畫面，再從 LINE 選單重新打開。"); }
 }
 start();
