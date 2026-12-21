@@ -260,14 +260,18 @@ function docHtml(q) {
   </article>`;
 }
 
-function showDoc(q, token, staff) {
+function showDoc(q, token, staff, mailTo) {
   $("app").hidden = true; $("msg").hidden = true; $("v-doc").hidden = false; $("title").hidden = !staff;
   $("doc").innerHTML = docHtml(q);
   const url = `${PAGE_URL}?q=${token}`;
   const text = `【小樂指南報價單】${q.customer.name} 您好，這是您的報價單（${q.quoteNo}），有效期限 ${q.validUntil.replaceAll("-", "/")}。\n${url}`;
+  // 寄 Email：開啟手機的郵件 App，收件人帶入客戶 Email，副本固定給 admin
+  const to = mailTo ?? customers.find((c) => c.name === q.customer.name && c.kind === q.kind)?.email ?? "";
+  const mail = `mailto:${encodeURIComponent(to)}?cc=${encodeURIComponent("admin@nutrigowell.com")}&subject=${encodeURIComponent(`小樂指南報價單 ${q.quoteNo}｜${q.customer.name}`)}&body=${encodeURIComponent(`${q.customer.contact || q.customer.name} 您好，\n\n這是您的報價單（${q.quoteNo}），含稅總計 NT$ ${fmt(q.total)}，有效期限 ${q.validUntil.replaceAll("-", "/")}。\n\n線上查看與列印：\n${url}\n\n有任何調整請直接回信，謝謝。\n\n${q.by || ""}\n小樂指南 NutriGoWell`)}`;
   $("doc-actions").innerHTML = staff
     ? `<a class="btn" href="https://line.me/R/share?text=${encodeURIComponent(text)}">用 LINE 傳給客戶</a>
-       <div class="grid2"><button type="button" class="btn ghost" id="d-copy">複製連結</button><a class="btn ghost" id="d-open" href="${esc(url)}" target="_blank" rel="noopener">開啟可列印版</a></div>
+       <div class="grid2"><a class="btn ghost" id="d-mail" href="${esc(mail)}">寄 Email</a><button type="button" class="btn ghost" id="d-copy">複製連結</button></div>
+       <a class="btn ghost" id="d-open" href="${esc(url)}" target="_blank" rel="noopener">開啟可列印版</a>
        <button type="button" class="btn ghost" id="d-back">回到業務開發系統</button>`
     : `<button type="button" class="btn" id="d-print">列印或存成 PDF</button>`;
   $("d-copy")?.addEventListener("click", async (e) => { try { await navigator.clipboard.writeText(url); e.target.textContent = "已複製"; } catch (_) { e.target.textContent = "請長按連結複製"; $("doc-actions").insertAdjacentHTML("beforeend", `<input readonly value="${esc(url)}">`); } });
@@ -294,9 +298,10 @@ async function submitQuote() {
       customer: { id: $("c-pick").value || undefined, name, contact: $("c-contact").value, phone: $("c-phone").value, address: $("c-address").value, taxId: $("c-tax").value, email: $("c-email").value },
       lines: lines.map((it) => ({ id: it.id, qty: qty[it.id], price: price[it.id] })) });
     if (data.status !== "ok") { err.textContent = data.message || "無法產生報價單，請再試一次"; err.hidden = false; return; }
+    const mailTo = $("c-email").value.trim();
     qty = {}; price = {}; for (const id of ["c-pick", "c-name", "c-contact", "c-phone", "c-address", "c-tax", "c-email", "f-ship", "f-note", "qq"]) $(id).value = "";
     api({}).then(({ data: d }) => { if (d.status === "ok") { customers = d.customers || []; fillCustomers(); } }).catch(() => {});
-    showDoc(data.quote, data.token, true);
+    showDoc(data.quote, data.token, true, mailTo);
   } catch (_) { err.textContent = "連線失敗，請再試一次"; err.hidden = false; }
   finally { $("f-go").textContent = "產生報價單"; totals(); }
 }
