@@ -102,6 +102,10 @@ details summary{cursor:pointer;font-weight:700;padding:6px 0}
 .fo>div{padding:10px 10px 0;border-left:1px solid var(--rule);font-size:13px;line-height:1.6}
 .fo>div:first-child{padding-left:0;border-left:0}
 .fo .line{border-bottom:1.5px solid var(--rule);height:26px}
+.pdfbox{position:fixed;left:-10000px;top:0;width:794px;background:#fff}
+.pdfbox .doc{border:0;padding:44px 48px}
+.pdfbox .qrs img{width:104px}
+.box b{font-size:17px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media print{html,body{background:#fff}main{max-width:none;padding:0}.noprint,nav,h1,.bar{display:none!important}.doc{border:0;padding:0}@page{size:A4;margin:14mm}}
 </style>
@@ -257,6 +261,27 @@ function docHtml(q) {
   </article>`;
 }
 
+// 把報價單畫成 A4 的 PDF（在手機上完成，中文字型不會缺字），回傳 base64
+const loadScript = (src) => new Promise((ok, no) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+async function makePdf(q) {
+  await Promise.all([loadScript("html2canvas.min.js"), loadScript("jspdf.umd.min.js")]);
+  const box = document.createElement("div"); box.className = "pdfbox"; box.innerHTML = docHtml(q); document.body.appendChild(box);
+  try {
+    await Promise.all([...box.querySelectorAll("img")].map((i) => i.decode().catch(() => {})));
+    if (document.fonts?.ready) await document.fonts.ready;
+    const canvas = await html2canvas(box.firstElementChild, { scale: 2, backgroundColor: "#ffffff", logging: false });
+    const pdf = new window.jspdf.jsPDF({ unit: "pt", format: "a4", compress: true });
+    const W = pdf.internal.pageSize.getWidth(), H = pdf.internal.pageSize.getHeight(), pagePx = Math.floor(canvas.width * H / W);
+    for (let y = 0, n = 0; y < canvas.height; y += pagePx, n++) {
+      const hgt = Math.min(pagePx, canvas.height - y), c = document.createElement("canvas"); c.width = canvas.width; c.height = hgt;
+      const ctx = c.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, hgt); ctx.drawImage(canvas, 0, y, canvas.width, hgt, 0, 0, canvas.width, hgt);
+      if (n) pdf.addPage();
+      pdf.addImage(c.toDataURL("image/jpeg", 0.9), "JPEG", 0, 0, W, hgt * W / canvas.width);
+    }
+    return pdf.output("datauristring").split(",")[1];
+  } finally { box.remove(); }
+}
+
 function showDoc(q, token, staff, mailTo) {
   $("app").hidden = true; $("msg").hidden = true; $("v-doc").hidden = false; $("title").hidden = !staff;
   $("doc").innerHTML = docHtml(q);
@@ -267,9 +292,34 @@ function showDoc(q, token, staff, mailTo) {
   const mail = `mailto:${encodeURIComponent(to)}?cc=${encodeURIComponent("admin@nutrigowell.com")}&subject=${encodeURIComponent(`小樂指南報價單 ${q.quoteNo}｜${q.customer.name}`)}&body=${encodeURIComponent(`${q.customer.contact || q.customer.name} 您好，\n\n這是您的報價單（${q.quoteNo}），含稅總計 NT$ ${fmt(q.total)}，有效期限 ${q.validUntil.replaceAll("-", "/")}。\n\n線上查看與列印：\n${url}\n\n有任何調整請直接回信，謝謝。\n\n${q.by || ""}\n小樂指南 NutriGoWell`)}`;
   $("doc-actions").innerHTML = staff
     ? `<a class="btn" href="https://line.me/R/share?text=${encodeURIComponent(text)}">用 LINE 傳給客戶</a>
-       <div class="grid2"><a class="btn ghost" id="d-mail" href="${esc(mail)}">寄 Email</a><a class="btn ghost" id="d-open" href="${esc(url)}" target="_blank" rel="noopener">開啟可列印版</a></div>
+       <div class="grid2"><button type="button" class="btn ghost" id="d-mail">寄 Email</button><a class="btn ghost" id="d-open" href="${esc(url)}" target="_blank" rel="noopener">開啟可列印版</a></div>
+       <div class="box" id="mailbox" hidden>
+         <label>客戶 Email<input id="m-cust" type="email" inputmode="email" autocomplete="off" value="${esc(to)}"></label>
+         <label>也寄給我自己（我的 Email，會記住）<input id="m-me" type="email" inputmode="email" autocomplete="email" value="${esc(me.email || "")}"></label>
+         <span class="sub">會附上報價單 PDF，副本固定寄給 admin@nutrigowell.com。</span>
+         <div class="err" id="m-err" hidden></div>
+         <button type="button" class="btn" id="m-send">寄出</button>
+       </div>
        <button type="button" class="btn ghost" id="d-back">回到業務開發系統</button>`
     : `<button type="button" class="btn" id="d-print">列印或存成 PDF</button>`;
+  $("d-mail")?.addEventListener("click", () => { $("mailbox").hidden = !$("mailbox").hidden; if (!$("mailbox").hidden) $("m-cust").focus(); });
+  $("m-send")?.addEventListener("click", async () => {
+    const b = $("m-send"), err = $("m-err"), toCustomer = $("m-cust").value.trim(), toMe = $("m-me").value.trim(); err.hidden = true;
+    if (!toCustomer && !toMe) { err.textContent = "請至少填一個收件 Email"; err.hidden = false; return; }
+    b.disabled = true;
+    try {
+      b.textContent = "製作 PDF 中"; const pdf = await makePdf(q);
+      b.textContent = "寄送中"; const { data } = await api({ action: "quoteEmail", token, pdf, toCustomer, toMe });
+      if (data.status === "ok") {
+        if (toMe) me.email = toMe;
+        const c = customers.find((x) => x.name === q.customer.name && x.kind === q.kind); if (c && toCustomer) c.email = toCustomer;
+        $("mailbox").innerHTML = `<b>已寄出</b><span>${esc(data.to.join("、"))}</span><span class="sub">副本：${esc(data.cc)}</span>`; return;
+      }
+      if (data.status === "nomail") { err.textContent = "寄信服務尚未開通，改用手機的郵件 App 寄出連結。"; err.hidden = false; location.href = mail; }
+      else { err.textContent = data.message || "寄信失敗，請再試一次"; err.hidden = false; }
+    } catch (_) { err.textContent = "寄信失敗，請再試一次"; err.hidden = false; }
+    b.disabled = false; b.textContent = "寄出";
+  });
   $("d-open")?.addEventListener("click", (e) => { if (inLiff && liff.isInClient()) { e.preventDefault(); liff.openWindow({ url, external: true }); } });
   $("d-back")?.addEventListener("click", () => show("docs"));
   $("d-print")?.addEventListener("click", () => window.print());
