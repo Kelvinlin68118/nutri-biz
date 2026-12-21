@@ -74,12 +74,12 @@ details summary{cursor:pointer;font-weight:700;padding:6px 0}
 .doc .head img{height:44px;width:auto}
 .doc .tag{font-size:12px;letter-spacing:3px;text-align:right}
 .doc .tag i{font-style:normal;color:var(--accent-text)}
-.doc .contact{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center}
+.doc .contact{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;border-top:2px solid var(--rule);padding-top:14px}
 .doc .contact b{display:block;font-size:15px;margin-top:4px}
 .qrs{display:flex;gap:10px}
 .qrs a{display:block;text-align:center;font-size:11px;letter-spacing:1px;color:var(--ink);text-decoration:none}
 .qrs img{display:block;width:clamp(64px,19vw,104px);height:auto;margin-bottom:2px}
-.info{display:grid;grid-template-columns:1fr 1fr;border-top:2px solid var(--rule)}
+.info{display:grid;grid-template-columns:1fr 1fr}
 .info>div{padding:8px 10px 8px 0;border-bottom:1px solid var(--rule)}
 .info>.rt{padding-left:10px;border-left:1px solid var(--rule)}
 .info .wide{grid-column:1/-1}
@@ -244,8 +244,6 @@ function docHtml(q) {
   const code = (i) => "ABCDEFGHJKLMNPQRSTUVWXYZ"[i] ?? String(i + 1);
   return `<article class="doc">
   <div class="head"><img src="logo.png" alt="NutriGoWell 小樂指南"><div class="tag">${esc(q.kind)}　<i>${esc(q.quoteNo)}</i>　報價單</div></div>
-  <div class="contact"><div><span class="k">有問題請與我們聯繫</span><b>官方 LINE　@nutrigowell</b><b>Instagram　@nutrigowell</b></div>
-    <div class="qrs"><a href="https://lin.ee/wkMtuRQ"><img src="qr-line.png" alt="官方 LINE QR code">LINE</a><a href="https://www.instagram.com/nutrigowell"><img src="qr-ig.png" alt="Instagram QR code">Instagram</a></div></div>
   <div class="info">
     <div class="wide"><small>客戶</small><b>${esc(q.customer.name)}</b>${q.customer.taxId ? `　統編 ${esc(q.customer.taxId)}` : ""}</div>
     <div><small>報價日期</small><b class="num">${esc(q.date.replaceAll("-", "/"))}</b></div><div class="rt"><small>有效期限</small><b class="num">${esc(q.validUntil.replaceAll("-", "/"))}</b></div>
@@ -257,7 +255,9 @@ function docHtml(q) {
   </tbody></table></div>
   <div class="sum num"><span>商品小計</span><span>NT$ ${fmt(q.subtotal)}</span><span>運費</span><span>${q.shipping ? "NT$ " + fmt(q.shipping) : "免運"}</span><span class="big">含稅總計</span><span class="big">NT$ ${fmt(q.total)}</span></div>
   <p class="terms">報價含稅，有效期限內下單適用此價格。數量、口味與到貨日請與業務確認。${q.note ? `<br>備註：${esc(q.note)}` : ""}</p>
-  <div class="fo"><div><small>報價人</small>${esc(q.by || "小樂指南")}</div><div><small>客戶確認</small><div class="line"></div>簽名／日期</div><div><small>報價單位</small>小樂指南 NutriGoWell<br>量宇生技股份有限公司<br>新北市永和區永和路一段40號5樓之2<br>LINE @nutrigowell</div></div>
+  <div class="fo"><div><small>報價人</small>${esc(q.by || "小樂指南")}</div><div><small>客戶確認</small><div class="line"></div>簽名／日期</div><div><small>報價單位</small>小樂指南 NutriGoWell<br>量宇生技股份有限公司<br>新北市永和區永和路一段40號5樓之2</div></div>
+  <div class="contact"><div><span class="k">有問題請與我們聯繫</span><b>官方 LINE　@nutrigowell</b><b>Instagram　@nutrigowell</b></div>
+    <div class="qrs"><a href="https://lin.ee/wkMtuRQ"><img src="qr-line.png" alt="官方 LINE QR code">LINE</a><a href="https://www.instagram.com/nutrigowell"><img src="qr-ig.png" alt="Instagram QR code">Instagram</a></div></div>
   </article>`;
 }
 
