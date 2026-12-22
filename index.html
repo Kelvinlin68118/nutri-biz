@@ -164,6 +164,7 @@ details summary{cursor:pointer;font-weight:700;padding:6px 0}
     <button type="button" data-view="booth">攤位</button>
     <button type="button" data-view="stock">庫存</button>
     <button type="button" data-view="sample">樣品</button>
+    <button type="button" data-view="adj">報廢</button>
   </nav>
 
   <section id="v-price" class="stack" hidden>
@@ -272,6 +273,24 @@ details summary{cursor:pointer;font-weight:700;padding:6px 0}
     </div>
   </section>
 
+  <section id="v-adj" class="stack" hidden>
+    <div id="j-home" class="stack">
+      <button type="button" class="btn" id="j-new">新增報廢或調整</button>
+      <div class="box"><span class="sub">過期、破損、攤位試吃、滿額贈品這類「不是賣掉」的減少，在這裡登記，庫存會馬上扣。要給外部的人，請改用「樣品」申請。</span></div>
+      <div><span class="k">最近的紀錄</span><div id="j-list"></div></div>
+    </div>
+    <div id="j-form" class="stack" hidden>
+      <span class="k">一　原因</span>
+      <label>原因<select id="j-reason"></select></label>
+      <label><span id="j-note-label">備註（可不填）</span><input id="j-note" autocomplete="off"></label>
+      <span class="k">二　品項與數量</span>
+      <div id="j-items"></div>
+      <div class="err" id="j-err" hidden></div>
+      <button type="button" class="btn ghost" id="j-cancel">不存，回到清單</button>
+      <div class="bar"><div><div><span class="tot num" id="j-total">共 0 件</span><small>儲存後庫存會馬上扣</small></div><button type="button" class="btn" id="j-save">儲存</button></div></div>
+    </div>
+  </section>
+
   <section id="v-sample" class="stack" hidden>
     <div id="p-home" class="stack">
       <button type="button" class="btn" id="p-new">新增樣品申請</button>
@@ -354,7 +373,7 @@ async function api(body, auth = true) {
 
 function show(v) {
   view = v; $("msg").hidden = true; $("v-doc").hidden = true; $("app").hidden = false;
-  for (const s of ["price", "quote", "docs", "cust", "cedit", "ship", "booth", "stock", "sample", "dn"]) $("v-" + s).hidden = s !== v;
+  for (const s of ["price", "quote", "docs", "cust", "cedit", "ship", "booth", "stock", "sample", "adj", "dn"]) $("v-" + s).hidden = s !== v;
   document.querySelectorAll("nav button").forEach((b) => { if (b.dataset.view === v) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
   if (v === "docs") loadDocs();
   if (v === "cust") renderCust();
@@ -362,6 +381,7 @@ function show(v) {
   if (v === "booth") loadBooth();
   if (v === "stock") { loadStock(stockThen); stockThen = null; }
   if (v === "sample") loadSample();
+  if (v === "adj") loadAdj();
   render(); window.scrollTo(0, 0);
 }
 
@@ -661,7 +681,7 @@ async function loadStock(then) {
   $("k-list").innerHTML = (have.length ? have.map(row).join("") : `<p class="empty">目前沒有庫存紀錄。按「新增進貨」登錄第一筆。</p>`) + (none.length ? `<details class="bgrp"><summary>沒有庫存的品項（${none.length}）</summary>${none.map(row).join("")}</details>` : "");
   $("k-open-wrap").hidden = !stock.purchases.length;
   $("k-open").innerHTML = stock.purchases.map((p) => `<div class="ship"><div class="top"><b>${esc(p.supplier)}　${esc(p.poNo)}</b><span class="t num">${fmt(p.qty)} 件</span></div><span class="sub">下單 ${esc(day(p.orderDate))}${p.eta ? `　預計 ${esc(day(p.eta))} 到` : ""}${p.cost === undefined ? "" : `　NT$ ${fmt(p.cost)}`}</span><span>${p.lines.map((l) => `${esc(l.name)} × ${fmt(l.qty)}`).join("、")}</span>${p.note ? `<span class="sub">${esc(p.note)}</span>` : ""}<button type="button" class="btn" data-receive="${esc(p.poNo)}">到貨了，入庫</button></div>`).join("");
-  $("k-moves").innerHTML = stock.moves.length ? stock.moves.map((m) => `<div class="prow"><span class="name">${esc(m.name)}<span class="sub">${esc(new Date(m.at).toLocaleDateString("zh-TW"))}　${esc(m.kind)}${m.ref ? "　" + esc(m.ref) : ""}${m.note ? "　" + esc(m.note) : ""}　${esc(m.by || "")}</span></span><span class="t num">${m.qty > 0 ? "+" : ""}${fmt(m.qty)}</span></div>`).join("") : `<p class="empty">還沒有異動。</p>`;
+  $("k-moves").innerHTML = stock.moves.length ? stock.moves.map((m) => `<div class="prow"><span class="name">${esc(m.name)}<span class="sub">${esc(new Date(m.at).toLocaleDateString("zh-TW"))}　${esc(m.kind)}${m.reason ? "・" + esc(m.reason) : ""}${m.ref ? "　" + esc(m.ref) : ""}${m.note ? "　" + esc(m.note) : ""}　${esc(m.by || "")}</span></span><span class="t num">${m.qty > 0 ? "+" : ""}${fmt(m.qty)}</span></div>`).join("") : `<p class="empty">還沒有異動。</p>`;
   if (then) then();
 }
 function openPo() {
@@ -702,6 +722,39 @@ async function saveCount() {
     loadStock();
   } catch (_) { stop("連線失敗，請再試一次"); }
   finally { $("k-count-save").disabled = false; $("k-count-save").textContent = "儲存盤點"; }
+}
+
+// ---- 報廢與調整 ----
+let adj = { qty: {}, reasons: [], needNote: [] };
+const jPane = (p) => { for (const x of ["home", "form"]) $("j-" + x).hidden = x !== p; window.scrollTo(0, 0); };
+async function loadAdj(note) {
+  jPane("home"); $("j-list").innerHTML = `<p class="empty">讀取中</p>`;
+  let data; try { data = (await api({ action: "stockList" })).data; } catch (_) { data = {}; }
+  if (data.status !== "ok") { $("j-list").innerHTML = `<p class="empty">讀不到資料，請再試一次。</p>`; return; }
+  stock = { ...stock, items: data.items || [], purchases: data.purchases || [], moves: data.moves || [], today: data.today };
+  adj.reasons = data.reasons || []; adj.needNote = data.needNote || [];
+  const rows = data.adjs || [];
+  $("j-list").innerHTML = (note ? `<div class="box"><b>${esc(note)}</b></div>` : "") + (rows.length ? rows.map((m) => `<div class="prow"><span class="name">${esc(m.name)}<span class="sub">${esc(new Date(m.at).toLocaleDateString("zh-TW"))}　${esc(m.reason)}${m.note ? "　" + esc(m.note) : ""}　${esc(m.by || "")}</span></span><span class="t num">${fmt(m.qty)}</span></div>`).join("") : `<p class="empty">還沒有紀錄。</p>`);
+}
+const adjNote = () => { const need = adj.needNote.includes($("j-reason").value); $("j-note-label").textContent = need ? ($("j-reason").value === "滿額贈品" ? "備註（必填：哪位客戶）" : "備註（必填：說明原因）") : "備註（可不填）"; return need; };
+const adjTotal = () => { const n = Object.values(adj.qty).reduce((a, b) => a + b, 0); $("j-total").textContent = `共 ${fmt(n)} 件`; return n; };
+function openAdj() {
+  jPane("form"); $("j-err").hidden = true; adj.qty = {}; $("j-note").value = "";
+  $("j-reason").innerHTML = adj.reasons.map((r) => `<option>${esc(r)}</option>`).join(""); adjNote();
+  $("j-items").innerHTML = stock.items.map((i) => `<div class="brow one"><span class="name">${esc(i.name)}<span class="sub">${esc(i.spec)}　現有 ${fmt(i.onHand)}</span></span><label>數量<input type="number" inputmode="numeric" min="0" data-adj="${esc(i.id)}"></label></div>`).join("");
+  adjTotal();
+}
+async function saveAdj() {
+  const err = $("j-err"), stop = (m) => { err.textContent = m; err.hidden = false; }, reason = $("j-reason").value, note = $("j-note").value.trim(); err.hidden = true;
+  if (adjNote() && !note) return stop(reason === "滿額贈品" ? "滿額贈品請在備註寫是哪位客戶" : "原因選「其他」時請寫備註");
+  const n = adjTotal(); if (!n) return stop("請至少填一個品項的數量");
+  $("j-save").disabled = true; $("j-save").textContent = "儲存中";
+  try {
+    const { data } = await api({ action: "adjCreate", reason, note, qty: adj.qty });
+    if (data.status !== "ok") return stop(data.message || "無法儲存，請再試一次");
+    loadAdj(`已登記：${reason} ${fmt(n)} 件，庫存已扣。`);
+  } catch (_) { stop("連線失敗，請再試一次"); }
+  finally { $("j-save").disabled = false; $("j-save").textContent = "儲存"; }
 }
 
 // ---- 樣品申請 ----
@@ -904,6 +957,11 @@ function wire() {
   $("k-count-open").addEventListener("click", openCount);
   $("k-count-cancel").addEventListener("click", () => kPane("home"));
   $("k-count-save").addEventListener("click", saveCount);
+  $("j-new").addEventListener("click", openAdj);
+  $("j-cancel").addEventListener("click", () => jPane("home"));
+  $("j-reason").addEventListener("change", adjNote);
+  $("j-items").addEventListener("input", (e) => { const id = e.target.dataset?.adj; if (!id) return; const n = Math.max(0, Math.floor(Number(e.target.value)) || 0); if (n) adj.qty[id] = n; else delete adj.qty[id]; adjTotal(); });
+  $("j-save").addEventListener("click", saveAdj);
   $("p-new").addEventListener("click", openSample);
   $("p-cancel").addEventListener("click", () => pPane("home"));
   $("p-q").addEventListener("input", renderSampleItems);
@@ -976,7 +1034,7 @@ async function start() {
     fillCustomers();
     const v = new URLSearchParams(location.search).get("v");
     if (v === "stockin") stockThen = openPo; // 選單的「進貨登錄」：進庫存頁後直接開進貨表單
-    show(v === "stockin" ? "stock" : ["price", "quote", "docs", "cust", "ship", "booth", "stock", "sample"].includes(v) ? v : "price");
+    show(v === "stockin" ? "stock" : ["price", "quote", "docs", "cust", "ship", "booth", "stock", "sample", "adj"].includes(v) ? v : "price");
   } catch (e) { say("暫時無法使用", "請關閉這個畫面，再從 LINE 選單重新打開。"); }
 }
 start();
