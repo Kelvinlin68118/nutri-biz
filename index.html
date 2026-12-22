@@ -100,6 +100,7 @@ details summary{cursor:pointer;font-weight:700;padding:6px 0}
 .doc td.c{color:var(--accent-text);font-weight:700}
 .doc td b{display:block}
 .doc td span{font-size:12px;color:var(--quiet)}
+.doc td span.cond{display:block;color:var(--accent-text);margin-top:2px}
 .sum{display:grid;grid-template-columns:1fr auto;gap:4px 16px;justify-content:end;font-size:15px}
 .sum .big{font-family:var(--display);font-weight:900;font-size:22px}
 .sum span:nth-child(odd){text-align:right}
@@ -369,7 +370,7 @@ function docHtml(q) {
     <div class="wide"><small>送貨地址</small><b>${esc(q.customer.address || "—")}</b></div>
   </div>
   <div class="tw"><table><thead><tr><th>代號</th><th>品項</th><th class="r">數量</th><th class="r">單價</th><th class="r">小計</th></tr></thead><tbody>
-  ${q.lines.map((l, i) => `<tr><td class="c">${code(i)}</td><td><b>${esc(l.name)}</b><span>${esc(l.spec)}</span></td><td class="r num"><b>${fmt(l.qty)}</b></td><td class="r num">${fmt(l.price)}</td><td class="r num">${fmt(l.amount)}</td></tr>`).join("")}
+  ${q.lines.map((l, i) => `<tr><td class="c">${code(i)}</td><td><b>${esc(l.name)}</b><span>${esc(l.spec)}</span>${l.note ? `<span class="cond">※ ${esc(l.note)}</span>` : ""}</td><td class="r num"><b>${fmt(l.qty)}</b></td><td class="r num">${fmt(l.price)}</td><td class="r num">${fmt(l.amount)}</td></tr>`).join("")}
   </tbody></table></div>
   <div class="sum num"><span>商品小計</span><span>NT$ ${fmt(q.subtotal)}</span><span>運費</span><span>${q.shipping ? "NT$ " + fmt(q.shipping) : "免運"}</span><span class="big">含稅總計</span><span class="big">NT$ ${fmt(q.total)}</span></div>
   <p class="terms">報價含稅，有效期限內下單適用此價格。數量、口味與到貨日請與業務確認。${q.note ? `<br>備註：${esc(q.note)}` : ""}</p>
