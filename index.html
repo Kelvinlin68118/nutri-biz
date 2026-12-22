@@ -50,6 +50,7 @@ nav button[aria-current="page"]{border-bottom-color:var(--accent)}
 .p{white-space:nowrap}
 .p.sug{font-family:var(--display);font-weight:900;font-size:20px}
 .p.low{font-weight:700;font-size:17px;color:var(--accent-text)}
+.p.low.only{font-family:var(--display);font-weight:900;font-size:20px}
 .flag{grid-column:1/-1;justify-self:end;margin-top:4px;font-size:13px;font-weight:700;color:#fff;background:var(--accent);padding:2px 10px}
 .empty{padding:20px 0;margin:0}
 .box{background:var(--tint);padding:12px 14px;display:flex;flex-direction:column;gap:10px}
@@ -374,7 +375,8 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const fmt = (n) => Number(n).toLocaleString("en-US");
 const title = (it) => it.flavor ? `${it.name}｜${it.flavor}` : it.name;
-const ch = (it) => kind === "團購主" ? it.group : it.direct;
+// 建議價低於最低價時只用最低價，避免報錯價
+const ch = (it) => { const p = kind === "團購主" ? it.group : it.direct; return p && p.sug < p.low ? { sug: p.low, low: p.low, only: true } : p; };
 const say = (head, text) => { $("app").hidden = true; $("v-doc").hidden = true; $("msg").hidden = false; $("msg").innerHTML = `<b>${esc(head)}</b>${esc(text)}`; };
 const match = (it, q) => !q || (title(it) + it.spec).toLowerCase().includes(q);
 
@@ -404,8 +406,8 @@ function render() {
     const q = $("q").value.trim().toLowerCase(), shown = items.filter((it) => match(it, q));
     $("list").innerHTML = shown.length ? shown.map((it) => {
       const p = ch(it), sub = [it.spec, it.note].filter(Boolean).join("　");
-      const flag = !p ? "不提供給團購主" : p.sug < p.low ? "建議價低於最低，先問 Kelvin" : "";
-      return `<div class="row"><span class="name">${esc(title(it))}<span class="sub">${esc(sub)}</span></span><span class="p sug num">${p ? fmt(p.sug) : "—"}</span><span class="p low num">${p ? fmt(p.low) : "—"}</span>${flag ? `<span class="flag">${flag}</span>` : ""}</div>`;
+      const flag = !p ? "不提供給團購主" : "";
+      return `<div class="row"><span class="name">${esc(title(it))}<span class="sub">${esc(sub)}</span></span><span class="p sug num">${p && !p.only ? fmt(p.sug) : "—"}</span><span class="p low num${p && p.only ? " only" : ""}">${p ? fmt(p.low) : "—"}</span>${flag ? `<span class="flag">${flag}</span>` : ""}</div>`;
     }).join("") : `<p class="empty">找不到符合的品項，換個關鍵字試試。</p>`;
     $("wait").hidden = !pending.length;
     $("wait-list").innerHTML = pending.map((s) => `<li><span>${esc(s.display_name || "未命名")}</span><button type="button" data-staff="${esc(s.id)}">開通</button></li>`).join("");
@@ -417,7 +419,7 @@ function render() {
     const shown = items.filter((it) => ch(it) && (qty[it.id] > 0 || match(it, q)));
     $("picks").innerHTML = shown.length ? shown.map((it) => {
       const p = ch(it), n = qty[it.id] || 0, cur = price[it.id] ?? p.sug;
-      return `<div class="pick"><span class="name">${esc(title(it))}<span class="sub">${esc(it.spec)}　建議價 ${fmt(p.sug)}</span></span>
+      return `<div class="pick"><span class="name">${esc(title(it))}<span class="sub">${esc(it.spec)}　${p.only ? "最低價" : "建議價"} ${fmt(p.sug)}</span></span>
       <span class="step"><button type="button" data-dec="${esc(it.id)}" aria-label="減少 ${esc(title(it))}" ${n ? "" : "disabled"}>−</button><output>${n}</output><button type="button" data-inc="${esc(it.id)}" aria-label="增加 ${esc(title(it))}">＋</button></span>
       ${n ? `<span class="pr"><label style="flex-direction:row;align-items:center;gap:8px">單價<input type="number" inputmode="numeric" min="1" data-price="${esc(it.id)}" value="${cur}"></label><span class="${cur < p.low ? "lowhint" : ""}">最低 ${fmt(p.low)}</span><span class="num" style="margin-left:auto;font-weight:700">${fmt(cur * n)}</span></span>` : ""}</div>`;
     }).join("") : `<p class="empty">找不到符合的品項，換個關鍵字試試。</p>`;
@@ -946,7 +948,7 @@ async function submitQuote() {
   try {
     const { data } = await api({ action: "quoteCreate", kind, shipping: ship, note: $("f-note").value,
       customer: { id: $("c-pick").value || undefined, name, contact: $("c-contact").value, phone: $("c-phone").value, address: $("c-address").value, taxId: $("c-tax").value, email: $("c-email").value },
-      lines: lines.map((it) => ({ id: it.id, qty: qty[it.id], price: price[it.id] })) });
+      lines: lines.map((it) => ({ id: it.id, qty: qty[it.id], price: price[it.id] ?? (ch(it).only ? ch(it).sug : undefined) })) });
     if (data.status !== "ok") { err.textContent = data.message || "無法產生報價單，請再試一次"; err.hidden = false; return; }
     const mailTo = $("c-email").value.trim();
     qty = {}; price = {}; for (const id of ["c-pick", "c-name", "c-contact", "c-phone", "c-address", "c-tax", "c-email", "f-ship", "f-note", "qq"]) $(id).value = "";
